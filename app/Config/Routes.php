@@ -7,6 +7,7 @@ $routes->get('/', 'Home::index');
 $routes->get('spaces', 'Spaces::index', ['as' => 'spaces']);
 $routes->get('spaces/map', 'Spaces::map', ['as' => 'spaces.map']);
 $routes->get('spaces/(:num)', 'Spaces::show/$1', ['as' => 'spaces.show']);
+$routes->get('spaces/(:num)/panorama', 'Spaces::panorama/$1', ['as' => 'spaces.panorama']);
 service('auth')->routes($routes, ['only' => ['login', 'logout']]);
 $routes->get('register', 'Registration::registerView', ['as' => 'register']);
 $routes->post('register', 'Registration::registerAction');

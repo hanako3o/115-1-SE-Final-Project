@@ -214,3 +214,11 @@ thead th:nth-child(2) { white-space: nowrap; }
 .floor-marker:focus-visible { z-index: 1; }
 .floor-rooms { padding-inline-start: 1.25rem; }
 .floor-rooms a { display: inline-flex; align-items: center; min-height: 44px; }
+
+.panorama-viewer {
+    width: 100%;
+    height: clamp(16rem, 55vw, 31rem);
+    background: var(--surface);
+}
+
+.panorama-viewer:focus-visible { outline: 2px solid var(--navy); outline-offset: 4px; }

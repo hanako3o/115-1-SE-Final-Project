@@ -22,4 +22,13 @@
                 <dd><?= esc(trim($room['description'] ?? '') !== '' ? $room['description'] : '目前沒有空間說明。') ?></dd>
             </div>
         </dl>
+
+        <section aria-labelledby="room-panorama">
+            <h2 id="room-panorama">360° 全景</h2>
+            <?php if ($hasPanorama): ?>
+                <a class="action-button" href="<?= esc(url_to('spaces.panorama', $room['id']), 'attr') ?>">查看 360° 全景</a>
+            <?php else: ?>
+                <p>此教室尚未提供全景照片。</p>
+            <?php endif ?>
+        </section>
 <?= $this->endSection() ?>

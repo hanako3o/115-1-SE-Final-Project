@@ -16,12 +16,23 @@ class Spaces extends BaseController
 
     public function show(string $id): string
     {
-        $room = model(RoomModel::class)->find($id);
-        if ($room === null) {
-            throw PageNotFoundException::forPageNotFound('找不到這間教室。');
+        $room = $this->findRoom($id);
+
+        return view('spaces/show', [
+            'room' => $room,
+            'hasPanorama' => $this->panoramaPath($room['code']) !== null,
+        ]);
+    }
+
+    public function panorama(string $id): string
+    {
+        $room = $this->findRoom($id);
+        $path = $this->panoramaPath($room['code']);
+        if ($path === null) {
+            throw PageNotFoundException::forPageNotFound('此教室尚未提供全景照片。');
         }
 
-        return view('spaces/show', ['room' => $room]);
+        return view('spaces/panorama', ['room' => $room, 'panoramaUrl' => base_url($path)]);
     }
 
     public function map(): string
@@ -48,5 +59,26 @@ class Spaces extends BaseController
             'rooms' => $roomsByFloor[$floor] ?? [],
             'plan' => $plan,
         ]);
+    }
+
+    private function findRoom(string $id): array
+    {
+        $room = model(RoomModel::class)->find($id);
+        if ($room === null) {
+            throw PageNotFoundException::forPageNotFound('找不到這間教室。');
+        }
+
+        return $room;
+    }
+
+    private function panoramaPath(string $code): ?string
+    {
+        if (! preg_match('/\A[A-Za-z0-9_-]+\z/', $code)) {
+            return null;
+        }
+
+        $path = 'images/panoramas/' . $code . '.jpg';
+
+        return is_file(FCPATH . $path) ? $path : null;
     }
 }

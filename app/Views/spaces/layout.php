@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= $this->renderSection('title') ?>｜管院空間服務</title>
     <link rel="stylesheet" href="<?= esc(base_url('css/spaces.css'), 'attr') ?>">
+    <?= $this->renderSection('head') ?>
 </head>
 <body>
     <header class="site-header">
