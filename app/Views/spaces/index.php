@@ -4,6 +4,7 @@
         <div class="page-heading">
             <h1>教室清單</h1>
             <p>瀏覽管理學院的教室編號、樓層與空間資訊。</p>
+            <a class="back-link" href="<?= esc(url_to('spaces.map'), 'attr') ?>">按樓層瀏覽</a>
         </div>
 
         <?php if ($rooms === []): ?>

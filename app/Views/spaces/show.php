@@ -13,7 +13,9 @@
             </div>
             <div>
                 <dt>樓層</dt>
-                <dd><?= esc($room['floor']) ?></dd>
+                <dd><a href="<?= esc(url_to('spaces.map') . '?' . http_build_query(['floor' => $room['floor']]), 'attr') ?>">
+                    <?= esc($room['floor']) ?>
+                </a></dd>
             </div>
             <div>
                 <dt>空間說明</dt>

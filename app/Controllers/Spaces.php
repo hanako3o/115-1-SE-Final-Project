@@ -23,4 +23,30 @@ class Spaces extends BaseController
 
         return view('spaces/show', ['room' => $room]);
     }
+
+    public function map(): string
+    {
+        $roomsByFloor = [];
+        foreach (model(RoomModel::class)->orderBy('code')->findAll() as $room) {
+            $roomsByFloor[$room['floor']][] = $room;
+        }
+        uksort($roomsByFloor, 'strnatcasecmp');
+        $floors = array_map('strval', array_keys($roomsByFloor));
+
+        $requestedFloor = $this->request->getGet('floor');
+        $floor = is_string($requestedFloor) && isset($roomsByFloor[$requestedFloor])
+            ? $requestedFloor
+            : ($floors[0] ?? null);
+        $plan = config('FloorPlans')->floors[$floor] ?? null;
+        if ($plan !== null && ! is_file(FCPATH . $plan['image'])) {
+            $plan = null;
+        }
+
+        return view('spaces/map', [
+            'floors' => $floors,
+            'floor' => $floor,
+            'rooms' => $roomsByFloor[$floor] ?? [],
+            'plan' => $plan,
+        ]);
+    }
 }

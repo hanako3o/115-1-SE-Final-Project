@@ -177,3 +177,40 @@ thead th:nth-child(2) { white-space: nowrap; }
 .delete-room { max-width: 33rem; padding-block: 1rem 2rem; border-top: 1px solid var(--line); }
 .delete-room summary { min-height: 44px; padding-block: .5rem; cursor: pointer; }
 .danger-button { background: #9e2632; }
+
+.floor-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    margin-top: 1.25rem;
+}
+
+.floor-links a,
+.floor-marker {
+    display: inline-grid;
+    min-width: 44px;
+    min-height: 44px;
+    place-items: center;
+    padding-inline: .75rem;
+    border: 1px solid var(--line);
+    border-radius: .25rem;
+}
+
+.floor-links a[aria-current] { color: #fff; background: var(--navy); }
+.floor-links a:focus-visible,
+.floor-marker:focus-visible { outline-color: var(--navy); }
+
+.floor-plan { position: relative; width: fit-content; max-width: 100%; }
+.floor-plan img { display: block; max-width: 100%; height: auto; }
+
+.floor-marker {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    border-color: var(--navy);
+    background: #fff;
+    font-weight: 700;
+}
+
+.floor-marker:focus-visible { z-index: 1; }
+.floor-rooms { padding-inline-start: 1.25rem; }
+.floor-rooms a { display: inline-flex; align-items: center; min-height: 44px; }
