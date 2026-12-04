@@ -6,6 +6,11 @@ class Home extends BaseController
 {
     public function index(): string
     {
-        return view('welcome_message');
+        return view('home');
+    }
+
+    public function account(): string
+    {
+        return view('account');
     }
 }
