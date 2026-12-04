@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="zh-Hant"><meta charset="utf-8"><title>管院空間服務</title>
 <main><h1>管院空間服務</h1>
+<p><a href="<?= url_to('spaces') ?>">查詢教室</a></p>
 <?php if (session('error')): ?><p role="alert"><?= esc(session('error')) ?></p><?php endif ?>
 <?php if (auth()->loggedIn()): ?>
 <a href="<?= site_url('account') ?>">會員頁</a> · <a href="<?= url_to('logout') ?>">登出</a>

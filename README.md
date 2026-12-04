@@ -67,6 +67,8 @@ pwsh -File tests/shared-auth.ps1
 
 ## 模組接入方式
 
+執行 migration 後，可用 `php spark db:seed RoomSeeder` 匯入示範教室，再從首頁點「查詢教室」開啟公開清單。Seeder 依教室編號跳過既有資料。借用和排課模組使用 `rooms.id` 作為 `room_id`，教室編號顯示使用 `rooms.code`。
+
 - 公開查詢使用 `/spaces`。登入後功能的路由加上 `['filter' => 'session']`，即可在每次請求檢查登入與審核狀態。
 - 限定角色的路由同時套用兩個 filter，例如 `['filter' => ['session', 'group:teacher,admin']]`。公開註冊一律建立 `member`，管理員可指派 `member`、`teacher`、`admin`。
 - 審核狀態存於 Shield 的 `users.status`。尚無審核紀錄的既有帳號也需核准。借用（`/reservations`）與排課（`/scheduling`）以 `auth()->id()` 關聯使用者，以 `room_id` 關聯模組一維護的教室。

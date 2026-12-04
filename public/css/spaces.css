@@ -1,0 +1,104 @@
+:root {
+    color-scheme: light;
+    --navy: #17365d;
+    --ink: #172943;
+    --muted: #4b6077;
+    --line: #dce4ee;
+    --surface: #f4f6f9;
+}
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    color: var(--ink);
+    background: #fff;
+    font: 1rem/1.6 "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+}
+
+a { color: var(--navy); }
+a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+
+.container {
+    width: min(100% - 2rem, 64rem);
+    margin-inline: auto;
+}
+
+.site-header {
+    color: #fff;
+    background: var(--navy);
+}
+
+.site-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 4rem;
+}
+
+.site-nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: inherit;
+    text-underline-offset: .3em;
+}
+
+.site-name { font-weight: 700; text-decoration: none; }
+.site-name:hover { text-decoration: underline; }
+.nav-current { font-size: .9375rem; }
+
+.page-heading {
+    padding-block: clamp(2rem, 6vw, 4rem) 1.5rem;
+    border-bottom: 2px solid var(--navy);
+}
+
+h1 {
+    margin: 0;
+    color: var(--navy);
+    font-size: clamp(2rem, 5vw, 3rem);
+    line-height: 1.2;
+}
+
+.page-heading p { margin: .75rem 0 0; color: var(--muted); }
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: start;
+    overflow-wrap: anywhere;
+}
+
+caption {
+    padding-block: 1.25rem .75rem;
+    color: var(--muted);
+    text-align: start;
+}
+
+th, td {
+    padding: .75rem clamp(.4rem, 2vw, 1.25rem);
+    border-bottom: 1px solid var(--line);
+    text-align: start;
+}
+
+thead { color: var(--navy); background: var(--surface); }
+thead th:nth-child(2) { white-space: nowrap; }
+
+.room-code {
+    display: block;
+    color: var(--navy);
+    font-size: 1.25rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.room-code + span { font-weight: 400; }
+
+.empty-state {
+    margin-block: 1.25rem;
+    padding: 1rem;
+    background: var(--surface);
+}
+
+.source { margin: 1rem 0 2rem; }
+.source a { text-underline-offset: .2em; }
