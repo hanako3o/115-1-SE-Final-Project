@@ -94,6 +94,33 @@ thead th:nth-child(2) { white-space: nowrap; }
 
 .room-code + span { font-weight: 400; }
 
+.room-link {
+    display: inline-block;
+    min-height: 44px;
+    text-underline-offset: .2em;
+}
+
+.back-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-bottom: .5rem;
+    text-underline-offset: .2em;
+}
+
+.room-details { margin: .75rem 0 2rem; }
+
+.room-details > div {
+    display: grid;
+    grid-template-columns: 6rem minmax(0, 1fr);
+    gap: 1rem;
+    padding-block: 1rem;
+    border-bottom: 1px solid var(--line);
+}
+
+.room-details dt { color: var(--muted); }
+.room-details dd { margin: 0; overflow-wrap: anywhere; }
+
 .empty-state {
     margin-block: 1.25rem;
     padding: 1rem;

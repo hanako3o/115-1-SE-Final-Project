@@ -1,20 +1,6 @@
-<!doctype html>
-<html lang="zh-Hant-TW">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>教室清單｜管院空間服務</title>
-    <link rel="stylesheet" href="<?= esc(base_url('css/spaces.css'), 'attr') ?>">
-</head>
-<body>
-    <header class="site-header">
-        <nav class="container site-nav" aria-label="主導覽">
-            <a class="site-name" href="<?= esc(site_url(), 'attr') ?>">管院空間服務</a>
-            <a class="nav-current" href="<?= esc(url_to('spaces'), 'attr') ?>" aria-current="page">空間查詢</a>
-        </nav>
-    </header>
-
-    <main class="container">
+<?= $this->extend('spaces/layout') ?>
+<?= $this->section('title') ?>教室清單<?= $this->endSection() ?>
+<?= $this->section('content') ?>
         <div class="page-heading">
             <h1>教室清單</h1>
             <p>瀏覽管理學院的教室編號、樓層與空間資訊。</p>
@@ -36,8 +22,10 @@
                     <?php foreach ($rooms as $room): ?>
                         <tr>
                             <th scope="row">
-                                <span class="room-code"><?= esc($room['code']) ?></span>
-                                <span><?= esc($room['name']) ?></span>
+                                <a class="room-link" href="<?= esc(url_to('spaces.show', $room['id']), 'attr') ?>">
+                                    <span class="room-code"><?= esc($room['code']) ?></span>
+                                    <span><?= esc($room['name']) ?></span>
+                                </a>
                             </th>
                             <td><?= esc($room['floor']) ?></td>
                             <td><?= esc($room['description'] ?: '—') ?></td>
@@ -48,6 +36,4 @@
         <?php endif ?>
 
         <p class="source"><a href="https://cm.ncnu.edu.tw/p/403-1066-1366-1.php?Lang=zh-tw">管院官網教室空間資料</a></p>
-    </main>
-</body>
-</html>
+<?= $this->endSection() ?>
