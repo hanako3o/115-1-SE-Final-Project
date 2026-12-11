@@ -30,6 +30,7 @@ class Routing extends BaseRouting
      */
     public array $routeFiles = [
         APPPATH . 'Config/Routes.php',
+        APPPATH . 'Config/Routes/reservations.php', // 模組二：預約借用
     ];
 
     /**

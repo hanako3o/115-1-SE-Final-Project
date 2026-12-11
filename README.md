@@ -67,6 +67,16 @@ pwsh -File tests/shared-auth.ps1
 
 ## 模組接入方式
 
+執行 migration 後，可用 `php spark db:seed RoomSeeder` 匯入示範教室，再從首頁點「查詢教室」開啟公開清單。Seeder 依教室編號跳過既有資料。借用和排課模組使用 `rooms.id` 作為 `room_id`，教室編號顯示使用 `rooms.code`。
+
+管理員可從會員頁進入「教室管理」。系統會拒絕刪除已有借用或排課紀錄的教室，包含歷史紀錄。
+
+首頁可進入三個模組。教室詳細頁的「預約這間教室」會預先帶入教室，訪客可以先登入再接續操作。志願排課使用相同的教室清單，借用和排課都會檢查對方已使用的時段。
+
+`/spaces/map` 可依樓層瀏覽教室。取得實際平面圖後，將圖片放在 `public/` 下，於 `app/Config/FloorPlans.php` 登記樓層、相對於 `public/` 的圖片路徑及各教室的位置。每個樓層使用 `['image' => 'images/floors/1f.webp', 'markers' => ...]`，標記以教室編號為鍵，`x` 和 `y` 分別表示從圖面左側和上側起算的百分比。
+
+要加入教室全景，將 2:1 的等距柱狀投影 JPEG 依教室編號命名，例如 `public/images/panoramas/112.jpg`。支援英數字、連字號和底線的編號。檔案放入後，教室詳細頁會出現「查看 360° 全景」。瀏覽器開啟全景頁時會從 jsDelivr 載入 Pannellum，頁面也提供原始照片的連結。
+
 - 公開查詢使用 `/spaces`。登入後功能的路由加上 `['filter' => 'session']`，即可在每次請求檢查登入與審核狀態。
 - 限定角色的路由同時套用兩個 filter，例如 `['filter' => ['session', 'group:teacher,admin']]`。公開註冊一律建立 `member`，管理員可指派 `member`、`teacher`、`admin`。
 - 審核狀態存於 Shield 的 `users.status`。尚無審核紀錄的既有帳號也需核准。借用（`/reservations`）與排課（`/scheduling`）以 `auth()->id()` 關聯使用者，以 `room_id` 關聯模組一維護的教室。
