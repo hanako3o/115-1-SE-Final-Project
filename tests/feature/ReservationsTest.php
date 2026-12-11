@@ -32,11 +32,17 @@ final class ReservationsTest extends CIUnitTestCase
     private User $admin;
     private string $date;
 
+    /** @var list<string> 測試自己建的表（其他模組的 migration 還沒進來時才建），tearDown 時刪掉 */
+    private array $createdTables = [];
+
     protected function setUp(): void
     {
         parent::setUp();
 
         $forge = \Config\Database::forge($this->DBGroup);
+        if (! $this->db->tableExists('rooms', false)) {
+            $this->createdTables[] = 'rooms';
+        }
         $forge->addField(['id' => ['type' => 'INT', 'unsigned' => true, 'auto_increment' => true], 'code' => ['type' => 'VARCHAR', 'constraint' => 20], 'name' => ['type' => 'VARCHAR', 'constraint' => 50]]);
         $forge->addKey('id', true);
         $forge->createTable('rooms', true);
@@ -54,8 +60,9 @@ final class ReservationsTest extends CIUnitTestCase
     {
         auth('session')->getAuthenticator()->logout();
         $forge = \Config\Database::forge($this->DBGroup);
-        $forge->dropTable('schedules', true);
-        $forge->dropTable('rooms', true);
+        foreach ($this->createdTables as $table) {
+            $forge->dropTable($table, true);
+        }
         parent::tearDown();
     }
 
@@ -176,6 +183,9 @@ final class ReservationsTest extends CIUnitTestCase
     public function testCourseFromSchedulingModuleBlocksReservation(): void
     {
         $forge = \Config\Database::forge($this->DBGroup);
+        if (! $this->db->tableExists('schedules', false)) {
+            $this->createdTables[] = 'schedules';
+        }
         $forge->addField([
             'id' => ['type' => 'INT', 'unsigned' => true, 'auto_increment' => true], 'teacher_id' => ['type' => 'INT'], 'room_id' => ['type' => 'INT', 'null' => true],
             'course_name' => ['type' => 'VARCHAR', 'constraint' => 100], 'schedule_date' => ['type' => 'DATE', 'null' => true], 'day_of_week' => ['type' => 'TINYINT', 'null' => true],
