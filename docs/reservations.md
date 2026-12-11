@@ -1,0 +1,120 @@
+# 模組二：空間／物品預約借用
+
+負責：tenyeeming。路由 `/reservations`，路由檔 `app/Config/Routes/reservations.php`（由 `Config\Routing::$routeFiles` 載入，不動共用的 `Routes.php`）。
+
+## 功能
+
+| 路由 | 權限 | 功能 |
+|---|---|---|
+| `GET /reservations` | 登入 | 我的借用紀錄；待審的可以取消 |
+| `GET /reservations/new` | 登入 | 預約表單。可帶 `?room_id=&date=&start_hour=` 預先填好 |
+| `POST /reservations` | 登入 | 送出預約 |
+| `POST /reservations/{id}/cancel` | 登入（本人） | 取消自己的待審預約 |
+| `GET /reservations/calendar` | 登入 | 教室週視圖（FullCalendar），可帶 `?room_id=`；點空白時段直接帶到預約表單 |
+| `GET /reservations/events` | 登入 | 週視圖用的 JSON |
+| `GET /reservations/admin` | admin | 借用管理：依狀態、教室、日期篩選 |
+| `GET /reservations/admin/{id}` | admin | 單筆明細與處理歷程 |
+| `POST /reservations/admin/{id}/approve｜reject｜checkout｜return` | admin | 核准、退件（需填原因）、註記領用、註記歸還 |
+| `GET/POST /reservations/items` | admin | 物品與庫存管理 |
+
+狀態流程：`pending` 待審 → `approved` 核准 → `checked_out` 已領用 → `returned` 已歸還；待審也可能變成 `rejected` 退件或 `cancelled` 取消。
+
+時段規則：08:00–22:00、以 1 小時為單位，最多預約 90 天內，每人同時最多 5 筆待審。待審、核准、已領用的預約佔用教室和物品。
+
+## 資料表（migration `2026-12-08-100000_CreateReservationTables`）
+
+| 表 | 用途 |
+|---|---|
+| `items` | 可借用物品與庫存 |
+| `reservations` | 預約；`user_id` 對應 Shield `users.id`，`room_id` 對應模組一 `rooms.id`（不設外鍵） |
+| `reservation_items` | 每筆預約借的物品與數量 |
+| `reservation_logs` | 處理歷程：誰、何時、從哪個狀態變成哪個狀態、意見、IP。只新增不修改 |
+
+示範資料：`php spark db:seed ReservationDemoSeeder`（物品；有教室和帳號時再加幾筆不同狀態的預約）。
+
+## 和其他模組的對接
+
+預約模組不直接 join 別人的表，讀別人的資料都集中在 `app/Libraries/Reservations/` 的介接類別。別的模組改表時，只需要改對應的一個檔案。
+
+### 模組一：空間查詢（`rooms`）
+
+- 預約模組讀 `RoomDirectory`，**只依賴 `rooms.id` 和 `rooms.name`**；有 `code` 欄位時顯示成「code name」。
+- 教室卡片另外會讀 `floor`、`type`、`capacity`，欄位存在才顯示，沒有也不會壞。
+- `rooms` 表還沒建立時，預約頁面會顯示「尚無教室資料」，不會壞掉。
+- 請在教室詳情頁加上兩個連結：
+  - 預約這間：`site_url('reservations/new?room_id=' . $room['id'])`
+  - 看這間的週視圖：`site_url('reservations/calendar?room_id=' . $room['id'])`
+- 刪除教室前，請先確認 `reservations` 裡沒有這間教室未結束的預約（待審、核准、已領用）。
+
+### 模組三：志願排課（`schedules`）
+
+- 預約模組讀 `ScheduleDirectory`，依賴欄位：`room_id`、`course_name`、`schedule_date`、`day_of_week`（1=週一…7=週日，與 `date('N')` 相同）、`start_time`、`end_time`、`status`。
+  - `schedule_date` 有值：單次課程；為空：依 `day_of_week` 每週重複。
+  - `status` 為 `rejected` 或 `cancelled` 的課程不佔用教室，其他狀態都算。
+- 預約時會檢查課程，撞到就擋下並顯示課名；週視圖也會用紫色顯示課程。
+- 排課新增、修改、拖拉課程時，可以呼叫預約模組檢查有沒有撞到借用：
+
+  ```php
+  $conflicts = (new \App\Libraries\Reservations\ReservationAvailability())
+      ->conflictingReservations($roomId, $date, '09:00', '11:00');
+  // 回傳仍佔用中的預約陣列，空陣列代表沒有衝突
+  ```
+
+- 目前 `feature/scheduling` 的 `room_id` 是手動輸入的數字。模組一的 `rooms` 上線後，建議改成下拉選單，才能和預約對到同一間教室。
+
+### 共用帳號（Shield）
+
+- 使用者名稱經過 `UserDirectory`（用 Shield 的 provider），不直接查 `users` 表。
+- 時區：共用設定 `app/Config/App.php` 目前是 `UTC`。預約模組自己的時間一律用 `Asia/Taipei`（`TimeSlot::TIMEZONE`），共用設定改成台北時間後也不受影響。
+
+## 畫面
+
+- 配色參考暨大校網（深藍 `#1d3776`、金黃 `#f3af3d`）和資管系網（藍 `#145e9d`、深藍科技感橫幅）。頁首工具列的「空間查詢」「志願排課」連結，要等對方的路由合併進來才會出現。
+- 版型 `app/Views/reservations/layout.php`；樣式 `public/assets/reservations/reservations.css`（全部掛在 `body.rsv` 底下，不影響其他模組）；預約表單的互動在 `public/assets/reservations/booking.js`。
+- 外部資源：Bootstrap 5.3.0、FullCalendar 6.1.11（與排課分支同版）、Google Fonts 的 Noto Sans TC。demo 現場若沒有網路，字體會退回微軟正黑體，Bootstrap 和 FullCalendar 則需要改成本機檔案。
+- 預約表單的時段條讀 `/reservations/events`，即時標出已預約與上課中的時段；JS 沒載入時，開始和結束的下拉選單仍可使用。
+
+## 權限分離
+
+權限表集中在 `app/Libraries/Reservations/ReservationPolicy.php`：
+
+| 動作 | member | teacher | admin |
+|---|---|---|---|
+| 預約、看自己的紀錄、取消自己的待審 | ✓ | ✓ | ✓ |
+| 週視圖看到別人的用途 | | | ✓ |
+| 審核（核准、退件） | | | ✓，但不能審自己的申請 |
+| 註記領用、歸還；物品管理 | | | ✓ |
+
+- **帳號審核**：沿用共用登入。`users.status` 不是 `approved` 的帳號（待審、退件），`session` filter 每次請求都會把它登出。
+- **三層檢查**：路由用 `group:` filter 先擋 → 控制器 `initController` 再檢查一次 → 服務層檢查本人與職責分離。路由設定出錯時也不會直接開放。
+- **職責分離**：申請人不能審核自己的申請；管理員自己借用，要由另一位管理員審。畫面上也不會出現審核按鈕。
+- **資料庫帳號**（建議，需主整合者同意）：`docs/sql/db-privileges.sql`。網站帳號只能讀寫資料、不能建表刪表；`reservation_logs` 只能新增；migration 用另一個帳號跑。
+
+## 資料安全
+
+| 面向 | 做法 |
+|---|---|
+| SQL 注入 | 只用 Query Builder，使用者輸入一律當「值」綁進查詢，欄位名稱都寫死或白名單；沒有拼字串的 SQL |
+| 網址參數 | ID 用 `TimeSlot::positiveInt()` 嚴格驗證（不用 `(int)`，因為 `(int) '1 OR 1=1'` 會變成 1）；日期整串格式都要對；狀態只接受白名單 |
+| 越權存取 | `user_id` 一律取 `auth()->id()`；取消別人的預約回 404 |
+| 狀態竄改、重複操作 | 狀態更新帶 `WHERE status = 原狀態`，同時操作只有一個成功；不合法的轉換擋下 |
+| 欄位竄改 | 寫入欄位由程式組出，不直接存整包表單 |
+| 輸入驗證 | 日期、整點時段、用途長度、物品存在且數量 0–20、90 天內、每人最多 5 筆待審 |
+| 不合法字元 | `invalidchars` filter，非 UTF-8 或控制字元直接回 400 |
+| XSS | View 一律 `esc()`；前端只用 `textContent` |
+| CSRF | 全站 CSRF；會改資料的動作只接受 POST |
+| 安全標頭 | `secureheaders` filter：`X-Frame-Options: SAMEORIGIN`（防點擊劫持）、`X-Content-Type-Options: nosniff`、`Referrer-Policy: same-origin` |
+| 自動路由 | 共用設定已關閉（`$autoRoute = false`），控制器只能經過有 filter 的路由進入 |
+| 隱私 | 週視圖上別人的預約只顯示「已預約」，不顯示是誰、用途 |
+| 稽核 | `reservation_logs` 記下每次狀態變更（誰、何時、IP） |
+| 上線設定 | `.env` 的 `CI_ENVIRONMENT` 要設成 `production`，錯誤訊息才不會把 SQL 和檔案路徑顯示給使用者 |
+
+已知限制：送出時的衝突檢查沒有鎖資料列，兩個人在同一瞬間送出同一時段，理論上都可能成功；管理員核准時會再檢查一次衝突，可以攔下這種情況。
+
+## 測試
+
+```powershell
+php -d extension=sqlite3 vendor/bin/phpunit --no-coverage tests/feature/ReservationsTest.php
+```
+
+測試會在測試資料庫自建最小欄位版本的 `rooms` 和 `schedules`。
