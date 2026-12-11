@@ -38,11 +38,17 @@ class ScheduleDirectory
             return [];
         }
 
-        return $this->onDates($roomId, [$date])
-            ->where('start_time <', TimeSlot::normalize($end))
-            ->where('end_time >', TimeSlot::normalize($start))
-            ->orderBy('start_time')
-            ->get()->getResultArray();
+        // 排課表單送來的時間可能是 HH:MM（SQLite 照字串存），不在 SQL 裡比，撈出當天的課後統一補成 HH:MM:SS 再比。
+        $start = TimeSlot::normalize($start);
+        $end   = TimeSlot::normalize($end);
+        $rows  = array_filter(
+            $this->onDates($roomId, [$date])->get()->getResultArray(),
+            static fn (array $row) => TimeSlot::normalize((string) $row['start_time']) < $end
+                && TimeSlot::normalize((string) $row['end_time']) > $start,
+        );
+        usort($rows, static fn (array $a, array $b) => strcmp(TimeSlot::normalize((string) $a['start_time']), TimeSlot::normalize((string) $b['start_time'])));
+
+        return array_values($rows);
     }
 
     /**
@@ -73,8 +79,8 @@ class ScheduleDirectory
                 if ($matches) {
                     $events[] = [
                         'date'        => $date,
-                        'start_time'  => (string) $row['start_time'],
-                        'end_time'    => (string) $row['end_time'],
+                        'start_time'  => TimeSlot::normalize((string) $row['start_time']),
+                        'end_time'    => TimeSlot::normalize((string) $row['end_time']),
                         'course_name' => (string) $row['course_name'],
                     ];
                 }

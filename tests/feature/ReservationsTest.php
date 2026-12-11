@@ -199,6 +199,17 @@ final class ReservationsTest extends CIUnitTestCase
         $this->db->table('schedules')->insert(['teacher_id' => 1, 'room_id' => 1, 'course_name' => '軟體工程', 'schedule_date' => $this->date, 'day_of_week' => (int) date('N', strtotime($this->date)), 'start_time' => '10:00:00', 'end_time' => '12:00:00', 'status' => 'approved']);
         $this->db->table('schedules')->insert(['teacher_id' => 1, 'room_id' => 2, 'course_name' => '已退件課', 'schedule_date' => $this->date, 'day_of_week' => 1, 'start_time' => '09:00:00', 'end_time' => '12:00:00', 'status' => 'rejected']);
 
+        // 排課表單用 <input type="time">，SQLite 會存成沒有秒的 HH:MM；緊鄰的時段不能被誤擋
+        $this->db->table('schedules')->insert(['teacher_id' => 1, 'room_id' => 1, 'course_name' => '下午課', 'schedule_date' => $this->date, 'day_of_week' => (int) date('N', strtotime($this->date)), 'start_time' => '14:00', 'end_time' => '16:00', 'status' => 'pending']);
+        $this->book($this->member, ['start_hour' => 13, 'end_hour' => 14]);
+        $this->book($this->member, ['start_hour' => 16, 'end_hour' => 17]);
+        try {
+            $this->book($this->member, ['start_hour' => 15, 'end_hour' => 17]);
+            $this->fail('應該和 HH:MM 格式的課程衝突');
+        } catch (\App\Libraries\Reservations\ReservationException $e) {
+            $this->assertStringContainsString('下午課', $e->getMessage());
+        }
+
         $this->book($this->member, ['room_id' => 2]);
         try {
             $this->book($this->member);
@@ -208,7 +219,7 @@ final class ReservationsTest extends CIUnitTestCase
         }
 
         $events = json_decode($this->actingAs($this->member)->get('reservations/events', ['room_id' => 1, 'start' => $this->date, 'end' => date('Y-m-d', strtotime($this->date . ' +1 day'))])->getJSON(), true);
-        $this->assertSame('課程：軟體工程', $events[0]['title']);
+        $this->assertContains('課程：軟體工程', array_column($events, 'title'));
     }
 
     public function testCalendarHidesOtherPeoplesPurpose(): void
