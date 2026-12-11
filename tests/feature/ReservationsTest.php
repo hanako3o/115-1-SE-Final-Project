@@ -40,7 +40,9 @@ final class ReservationsTest extends CIUnitTestCase
         parent::setUp();
 
         $forge = \Config\Database::forge($this->DBGroup);
-        if (! $this->db->tableExists('rooms', false)) {
+        // tableExists(..., false) 在 SQLite 不會加表名前綴，所以清快取後用預設的寫法查
+        $this->db->resetDataCache();
+        if (! $this->db->tableExists('rooms')) {
             $this->createdTables[] = 'rooms';
         }
         $forge->addField(['id' => ['type' => 'INT', 'unsigned' => true, 'auto_increment' => true], 'code' => ['type' => 'VARCHAR', 'constraint' => 20], 'name' => ['type' => 'VARCHAR', 'constraint' => 50]]);
@@ -183,7 +185,8 @@ final class ReservationsTest extends CIUnitTestCase
     public function testCourseFromSchedulingModuleBlocksReservation(): void
     {
         $forge = \Config\Database::forge($this->DBGroup);
-        if (! $this->db->tableExists('schedules', false)) {
+        $this->db->resetDataCache();
+        if (! $this->db->tableExists('schedules')) {
             $this->createdTables[] = 'schedules';
         }
         $forge->addField([
