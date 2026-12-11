@@ -37,6 +37,9 @@
 document.addEventListener('DOMContentLoaded', function () {
     const roomId = <?= json_encode($roomId) ?>;
     const newUrl = <?= json_encode(site_url('reservations/new')) ?>;
+    // 手機寬度：標題縮短；日期欄標題一律分兩行（週幾／月日），避免窄欄被擠成三行
+    const narrow = window.matchMedia('(max-width: 575.98px)').matches;
+    const weekdays = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
     const calendar = new FullCalendar.Calendar(document.getElementById('calendar'), {
         initialView: 'timeGridWeek',
         locale: 'zh-tw',
@@ -47,7 +50,11 @@ document.addEventListener('DOMContentLoaded', function () {
         slotMaxTime: '<?= sprintf('%02d:00:00', TimeSlot::CLOSE_HOUR) ?>',
         slotLabelFormat: { hour: '2-digit', minute: '2-digit', hour12: false },
         eventTimeFormat: { hour: '2-digit', minute: '2-digit', hour12: false },
-        dayHeaderFormat: { month: 'numeric', day: 'numeric', weekday: 'short' },
+        dayHeaderContent: function (arg) {
+            const d = arg.date;
+            return { html: '<span class="dow">' + weekdays[d.getDay()] + '</span><span class="md">' + (d.getMonth() + 1) + '/' + d.getDate() + '</span>' };
+        },
+        titleFormat: narrow ? { month: 'numeric', day: 'numeric' } : { year: 'numeric', month: 'long', day: 'numeric' },
         height: 'auto',
         headerToolbar: { left: 'title', center: '', right: 'today prev,next' },
         buttonText: { today: '本週' },
