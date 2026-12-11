@@ -1,0 +1,40 @@
+<?php
+
+/**
+ * 模組二：空間／物品預約借用。由 Config\Routing::$routeFiles 載入。
+ *
+ * @var CodeIgniter\Router\RouteCollection $routes
+ */
+
+use App\Libraries\Reservations\ReservationPolicy;
+use CodeIgniter\Router\RouteCollection;
+
+// invalidchars：非 UTF-8 與控制字元直接 400；secureheaders：禁止被別的網站用 iframe 嵌入、禁止瀏覽器猜檔案類型等。
+$staff   = ['invalidchars', 'secureheaders', 'session', ReservationPolicy::filter(ReservationPolicy::STAFF_GROUPS)];
+$members = ['invalidchars', 'secureheaders', 'session', ReservationPolicy::filter(ReservationPolicy::BOOKING_GROUPS)];
+
+// 管理員（先定義，避免被下面的 reservations/(:num) 規則吃掉）
+$routes->group('reservations/admin', ['namespace' => 'App\Controllers\Reservations', 'filter' => $staff], static function (RouteCollection $routes) {
+    $routes->get('/', 'Admin::index');
+    $routes->get('(:num)', 'Admin::show/$1');
+    $routes->post('(:num)/approve', 'Admin::approve/$1');
+    $routes->post('(:num)/reject', 'Admin::reject/$1');
+    $routes->post('(:num)/checkout', 'Admin::checkOut/$1');
+    $routes->post('(:num)/return', 'Admin::markReturned/$1');
+});
+
+$routes->group('reservations/items', ['namespace' => 'App\Controllers\Reservations', 'filter' => $staff], static function (RouteCollection $routes) {
+    $routes->get('/', 'Items::index');
+    $routes->post('/', 'Items::create');
+    $routes->post('(:num)', 'Items::update/$1');
+});
+
+// 登入、帳號已核准、角色是 member／teacher／admin 的使用者
+$routes->group('reservations', ['namespace' => 'App\Controllers\Reservations', 'filter' => $members], static function (RouteCollection $routes) {
+    $routes->get('/', 'Reservations::index');
+    $routes->post('/', 'Reservations::create');
+    $routes->get('new', 'Reservations::new');
+    $routes->get('calendar', 'Reservations::calendar');
+    $routes->get('events', 'Reservations::events');
+    $routes->post('(:num)/cancel', 'Reservations::cancel/$1');
+});
