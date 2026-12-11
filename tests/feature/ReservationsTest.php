@@ -45,10 +45,18 @@ final class ReservationsTest extends CIUnitTestCase
         if (! $this->db->tableExists('rooms')) {
             $this->createdTables[] = 'rooms';
         }
-        $forge->addField(['id' => ['type' => 'INT', 'unsigned' => true, 'auto_increment' => true], 'code' => ['type' => 'VARCHAR', 'constraint' => 20], 'name' => ['type' => 'VARCHAR', 'constraint' => 50]]);
+        $forge->addField([
+            'id' => ['type' => 'INT', 'unsigned' => true, 'auto_increment' => true],
+            'code' => ['type' => 'VARCHAR', 'constraint' => 20],
+            'name' => ['type' => 'VARCHAR', 'constraint' => 50],
+            'floor' => ['type' => 'VARCHAR', 'constraint' => 12],
+        ]);
         $forge->addKey('id', true);
         $forge->createTable('rooms', true);
-        $this->db->table('rooms')->insertBatch([['code' => 'M101', 'name' => '會議室'], ['code' => 'M202', 'name' => '研討室']]);
+        $this->db->table('rooms')->insertBatch([
+            ['code' => 'M101', 'name' => '會議室', 'floor' => '1F'],
+            ['code' => 'M202', 'name' => '研討室', 'floor' => '2F'],
+        ]);
 
         $this->member = $this->makeUser('member1', 'member');
         $this->other  = $this->makeUser('member2', 'member');

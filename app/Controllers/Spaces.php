@@ -4,6 +4,7 @@ namespace App\Controllers;
 
 use App\Models\RoomModel;
 use CodeIgniter\Exceptions\PageNotFoundException;
+use CodeIgniter\HTTP\RedirectResponse;
 
 class Spaces extends BaseController
 {
@@ -33,6 +34,13 @@ class Spaces extends BaseController
         }
 
         return view('spaces/panorama', ['room' => $room, 'panoramaUrl' => base_url($path)]);
+    }
+
+    public function reserve(string $id): RedirectResponse
+    {
+        $room = $this->findRoom($id);
+
+        return redirect()->to(site_url('reservations/new') . '?' . http_build_query(['room_id' => $room['id']]));
     }
 
     public function map(): string

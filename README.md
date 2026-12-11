@@ -69,7 +69,9 @@ pwsh -File tests/shared-auth.ps1
 
 執行 migration 後，可用 `php spark db:seed RoomSeeder` 匯入示範教室，再從首頁點「查詢教室」開啟公開清單。Seeder 依教室編號跳過既有資料。借用和排課模組使用 `rooms.id` 作為 `room_id`，教室編號顯示使用 `rooms.code`。
 
-管理員可從會員頁進入「教室管理」，新增、編輯或刪除教室。借用和排課的 migration 應為 `room_id` 加上指向 `rooms.id` 的外鍵，並使用 `ON DELETE RESTRICT` 保留已有相關紀錄的教室。
+管理員可從會員頁進入「教室管理」。系統會拒絕刪除已有借用或排課紀錄的教室，包含歷史紀錄。
+
+首頁可進入三個模組。教室詳細頁的「預約這間教室」會預先帶入教室，訪客可以先登入再接續操作。志願排課使用相同的教室清單，借用和排課都會檢查對方已使用的時段。
 
 `/spaces/map` 可依樓層瀏覽教室。取得實際平面圖後，將圖片放在 `public/` 下，於 `app/Config/FloorPlans.php` 登記樓層、相對於 `public/` 的圖片路徑及各教室的位置。每個樓層使用 `['image' => 'images/floors/1f.webp', 'markers' => ...]`，標記以教室編號為鍵，`x` 和 `y` 分別表示從圖面左側和上側起算的百分比。
 

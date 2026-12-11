@@ -23,6 +23,11 @@
             </div>
         </dl>
 
+        <p><a class="action-button"
+            href="<?= esc(url_to('spaces.reserve', $room['id']), 'attr') ?>">
+            預約這間教室
+        </a></p>
+
         <section aria-labelledby="room-panorama">
             <h2 id="room-panorama">360° 全景</h2>
             <?php if ($hasPanorama): ?>

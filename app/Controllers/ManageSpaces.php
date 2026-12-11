@@ -39,6 +39,14 @@ class ManageSpaces extends BaseController
     public function delete(string $id): ResponseInterface
     {
         $room = $this->findRoom($id);
+        $db = db_connect();
+        foreach (['reservations', 'schedules'] as $table) {
+            if ($db->tableExists($table) && $db->table($table)->where('room_id', $room['id'])->countAllResults() > 0) {
+                return redirect()->route('admin.spaces.edit', [$room['id']])
+                    ->with('error', '這間教室仍有相關紀錄，無法刪除。');
+            }
+        }
+
         $rooms = model(RoomModel::class);
         try {
             $deleted = $rooms->delete($room['id']);

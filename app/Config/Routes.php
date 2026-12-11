@@ -8,6 +8,7 @@ $routes->get('spaces', 'Spaces::index', ['as' => 'spaces']);
 $routes->get('spaces/map', 'Spaces::map', ['as' => 'spaces.map']);
 $routes->get('spaces/(:num)', 'Spaces::show/$1', ['as' => 'spaces.show']);
 $routes->get('spaces/(:num)/panorama', 'Spaces::panorama/$1', ['as' => 'spaces.panorama']);
+$routes->get('spaces/(:num)/reserve', 'Spaces::reserve/$1', ['as' => 'spaces.reserve', 'filter' => 'session']);
 service('auth')->routes($routes, ['only' => ['login', 'logout']]);
 $routes->get('register', 'Registration::registerView', ['as' => 'register']);
 $routes->post('register', 'Registration::registerAction');
@@ -23,3 +24,15 @@ $routes->group('admin', ['filter' => ['session', 'group:admin']], static functio
     $routes->post('spaces/(:num)', 'ManageSpaces::update/$1', ['as' => 'admin.spaces.update']);
     $routes->post('spaces/(:num)/delete', 'ManageSpaces::delete/$1', ['as' => 'admin.spaces.delete']);
 });
+
+$scheduleAccess = ['filter' => ['session', 'group:teacher,admin']];
+$routes->get('scheduling', 'SchedulesController::index', $scheduleAccess + ['as' => 'schedules']);
+$routes->group('schedules', $scheduleAccess, static function (RouteCollection $routes) {
+    $routes->get('/', 'SchedulesController::index');
+    $routes->post('create', 'SchedulesController::create');
+    $routes->post('update/(:num)', 'SchedulesController::update/$1');
+    $routes->post('delete/(:num)', 'SchedulesController::delete/$1');
+});
+$routes->post('schedules/drag-update', 'SchedulesController::dragUpdate', [
+    'filter' => ['session', 'group:admin'],
+]);
