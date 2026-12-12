@@ -1,15 +1,15 @@
-<!DOCTYPE html>
-<html lang="zh-TW">
-<head>
-    <meta charset="UTF-8">
-    <title>志願排課系統</title>
+<?= $this->extend('layouts/main') ?>
+<?= $this->section('styles') ?>
+
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
     <style>
         #calendar { background: #fff; padding: 15px; border-radius: 8px; }
     </style>
-</head>
-<body class="bg-light">
+
+<?= $this->endSection() ?>
+<?= $this->section('content') ?>
+
 <div class="container py-4">
     <div class="d-flex justify-content-between align-items-center mb-4">
         <h2>
@@ -20,7 +20,7 @@
                 <span class="badge bg-secondary fs-6">教師模式</span>
             <?php endif; ?>
         </h2>
-        <a href="<?= site_url('/') ?>" class="btn btn-outline-secondary btn-sm">回首頁</a>
+        <div class="small"><span class="badge bg-success">已核准 approved</span> <span class="badge bg-primary">審核中 pending</span> <span class="badge bg-secondary">已退件 rejected</span></div>
     </div>
 
     <?php if (session()->getFlashdata('message')): ?>
@@ -172,9 +172,14 @@
                                             <select name="status" form="<?= $editForm ?>" class="form-select form-select-sm" aria-label="排課狀態">
                                                 <option value="pending" <?= $row['status'] === 'pending' ? 'selected' : '' ?>>pending</option>
                                                 <option value="approved" <?= $row['status'] === 'approved' ? 'selected' : '' ?>>approved</option>
+                                                <option value="rejected" <?= $row['status'] === 'rejected' ? 'selected' : '' ?>>rejected</option>
                                             </select>
                                         <?php else: ?>
-                                            <span class="badge bg-info text-dark"><?= esc($row['status']) ?></span>
+                                            <?php
+                                            $badgeClass = $row['status'] === 'approved' ? 'bg-success' : ($row['status'] === 'rejected' ? 'bg-secondary' : 'bg-primary');
+                                            $statusLabel = $row['status'] === 'approved' ? '已核准' : ($row['status'] === 'rejected' ? '已退件' : '審核中');
+                                            ?>
+                                            <span class="badge <?= $badgeClass ?>"><?= $statusLabel ?></span>
                                         <?php endif; ?>
                                     </td>
                                     <td class="d-flex gap-1">
@@ -211,7 +216,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 title: '<?= esc($item['course_name'], 'js') ?> (<?= esc($item['teacher_name'] ?? '未指派', 'js') ?> / <?= esc($roomOptions[$item['room_id']] ?? '未指定教室', 'js') ?>)',
                 start: '<?= esc($item['schedule_date']) ?>T<?= esc($item['start_time']) ?>',
                 end: '<?= esc($item['schedule_date']) ?>T<?= esc($item['end_time']) ?>',
-                backgroundColor: '<?= $item['status'] === 'approved' ? '#198754' : '#0d6efd' ?>'
+                backgroundColor: '<?= $item['status'] === 'approved' ? '#198754' : ($item['status'] === 'rejected' ? '#6c757d' : '#0d6efd') ?>'
             },
             <?php endif; ?>
         <?php endforeach; ?>
@@ -275,5 +280,5 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 </script>
-</body>
-</html>
+
+<?= $this->endSection() ?>
