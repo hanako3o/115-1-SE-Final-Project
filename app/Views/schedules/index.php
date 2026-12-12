@@ -303,49 +303,53 @@ $schedulingConfig = [
             <div class="sched-card-body">
                 <form id="schedule-create-form" action="<?= esc(site_url('schedules/create'), 'attr') ?>" method="post">
                     <?= csrf_field() ?>
+                    <?php
+                    $oldTeacherId = (string) old('teacher_id', '');
+                    $oldRoomId    = (string) old('room_id', '');
+                    ?>
                     <div class="sched-form-grid">
                         <?php if ($isAdmin): ?>
                             <div class="sched-field">
                                 <label for="new-teacher">指派授課老師</label>
                                 <select id="new-teacher" name="teacher_id" class="sched-select" required>
                                     <?php foreach ($users as $u): ?>
-                                        <option value="<?= esc($u['id'], 'attr') ?>"><?= esc($u['username']) ?></option>
+                                        <option value="<?= esc($u['id'], 'attr') ?>" <?= $oldTeacherId === (string) $u['id'] ? 'selected' : '' ?>><?= esc($u['username']) ?></option>
                                     <?php endforeach ?>
                                 </select>
                             </div>
                         <?php endif ?>
                         <div class="sched-field">
                             <label for="new-course-name">課程名稱</label>
-                            <input id="new-course-name" type="text" name="course_name" class="sched-input" placeholder="例如：軟體工程" maxlength="100" required>
+                            <input id="new-course-name" type="text" name="course_name" class="sched-input" value="<?= esc((string) old('course_name', ''), 'attr') ?>" placeholder="例如：軟體工程" maxlength="100" required>
                         </div>
                         <div class="sched-field">
                             <label for="new-room">教室</label>
                             <select id="new-room" name="room_id" class="sched-select" required>
                                 <option value="">請選擇教室</option>
                                 <?php foreach ($roomOptions as $roomId => $label): ?>
-                                    <option value="<?= (int) $roomId ?>"><?= esc($label) ?></option>
+                                    <option value="<?= (int) $roomId ?>" <?= $oldRoomId === (string) $roomId ? 'selected' : '' ?>><?= esc($label) ?></option>
                                 <?php endforeach ?>
                             </select>
                         </div>
                         <div class="sched-field">
                             <label for="new-date">排課日期</label>
-                            <input id="new-date" type="date" name="schedule_date" class="sched-input" required>
+                            <input id="new-date" type="date" name="schedule_date" class="sched-input" value="<?= esc((string) old('schedule_date', ''), 'attr') ?>" required>
                         </div>
                         <div class="sched-field">
                             <label for="new-start-time">開始時間</label>
-                            <input id="new-start-time" type="time" name="start_time" class="sched-input" required>
+                            <input id="new-start-time" type="time" name="start_time" class="sched-input" value="<?= esc((string) old('start_time', ''), 'attr') ?>" min="08:00" max="22:00" required>
                         </div>
                         <div class="sched-field">
                             <label for="new-end-time">結束時間</label>
-                            <input id="new-end-time" type="time" name="end_time" class="sched-input" aria-describedby="create-time-error" required>
+                            <input id="new-end-time" type="time" name="end_time" class="sched-input" value="<?= esc((string) old('end_time', ''), 'attr') ?>" min="08:00" max="22:00" aria-describedby="create-time-error" required>
                             <p id="create-time-error" class="sched-field-error" role="alert" hidden></p>
                         </div>
                     </div>
                     <div class="sched-form-footer">
                         <p class="sched-form-hint">
                             <?= $isAdmin
-                                ? '管理員新增之排課將直接設為「已核准」；若教室同時段已有借用紀錄，系統將攔截並提示。'
-                                : '若教室於所選時段已有空間借用紀錄，請先調整時間或更換教室。' ?>
+                                ? '開放排課時段為 08:00–22:00。管理員新增之排課將直接設為「已核准」；若同時段已有借用紀錄，系統將攔截並提示。'
+                                : '開放排課時段為 08:00–22:00。若教室於所選時段已有空間借用紀錄，請先調整時間或更換教室。' ?>
                         </p>
                         <button type="submit" class="sched-btn sched-btn-primary">送出排課</button>
                     </div>
@@ -448,11 +452,11 @@ $schedulingConfig = [
                                     </div>
                                     <div class="sched-item-field">
                                         <label for="row-start-<?= $rowId ?>">開始時間</label>
-                                        <input id="row-start-<?= $rowId ?>" type="time" name="start_time" form="<?= $editForm ?>" value="<?= esc($row['start_time'], 'attr') ?>" class="sched-input" required>
+                                        <input id="row-start-<?= $rowId ?>" type="time" name="start_time" form="<?= $editForm ?>" value="<?= esc($row['start_time'], 'attr') ?>" min="08:00" max="22:00" class="sched-input" required>
                                     </div>
                                     <div class="sched-item-field">
                                         <label for="row-end-<?= $rowId ?>">結束時間</label>
-                                        <input id="row-end-<?= $rowId ?>" type="time" name="end_time" form="<?= $editForm ?>" value="<?= esc($row['end_time'], 'attr') ?>" class="sched-input" required>
+                                        <input id="row-end-<?= $rowId ?>" type="time" name="end_time" form="<?= $editForm ?>" value="<?= esc($row['end_time'], 'attr') ?>" min="08:00" max="22:00" class="sched-input" required>
                                     </div>
                                     <?php if ($isAdmin): ?>
                                         <div class="sched-item-field">

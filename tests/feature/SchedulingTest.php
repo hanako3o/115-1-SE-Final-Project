@@ -248,4 +248,40 @@ final class SchedulingTest extends CIUnitTestCase
 
         $this->assertNull((new ScheduleModel())->where('course_name', '衝突課程測試')->first());
     }
+
+    public function testRejectedTeacherCannotBeAssignedAndOutOfHoursIsBlocked(): void
+    {
+        $rejectedTeacher = $this->makeUser('rejectedteacher', 'teacher');
+        auth()->getProvider()->update($rejectedTeacher->id, ['status' => 'rejected']);
+
+        // 頁面不應列出未核准老師，且教室名稱不應重複房號
+        $page = $this->actingAs($this->admin)->get('scheduling');
+        $page->assertOK();
+        $page->assertDontSee('rejectedteacher');
+        $page->assertSee('112 階梯教室');
+        $page->assertDontSee('112 112 階梯教室');
+
+        // 嘗試強行指派已退件老師應被擋下
+        $this->actingAs($this->admin)->postForm('schedules/create', [
+            'teacher_id'    => $rejectedTeacher->id,
+            'course_name'   => '無效老師課程',
+            'room_id'       => 1,
+            'schedule_date' => $this->date,
+            'start_time'    => '09:00',
+            'end_time'      => '11:00',
+        ])->assertRedirectTo(url_to('schedules'));
+        $this->assertNull((new ScheduleModel())->where('course_name', '無效老師課程')->first());
+
+        // 超出 08:00-22:00 開放時段應被擋下並保留輸入
+        $outOfHours = $this->actingAs($this->teacherA)->postForm('schedules/create', [
+            'course_name'   => '深夜課程測試',
+            'room_id'       => 1,
+            'schedule_date' => $this->date,
+            'start_time'    => '06:00',
+            'end_time'      => '07:30',
+        ]);
+        $outOfHours->assertRedirectTo(url_to('schedules'));
+        $outOfHours->assertSessionHas('error', '排課時段需介於 08:00 至 22:00 之間。');
+        $this->assertNull((new ScheduleModel())->where('course_name', '深夜課程測試')->first());
+    }
 }

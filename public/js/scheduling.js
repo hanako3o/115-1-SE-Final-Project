@@ -327,8 +327,17 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!startInput || !endInput) {
                 return true;
             }
-            if (startInput.value && endInput.value && startInput.value >= endInput.value) {
-                createTimeError.textContent = '結束時間必須晚於開始時間。';
+            const startVal = startInput.value;
+            const endVal = endInput.value;
+            let errorMessage = '';
+            if ((startVal && (startVal < '08:00' || startVal > '22:00')) || (endVal && (endVal < '08:00' || endVal > '22:00'))) {
+                errorMessage = '排課時段需介於 08:00 至 22:00 之間。';
+            } else if (startVal && endVal && startVal >= endVal) {
+                errorMessage = '結束時間必須晚於開始時間。';
+            }
+
+            if (errorMessage !== '') {
+                createTimeError.textContent = errorMessage;
                 createTimeError.hidden = false;
                 endInput.setAttribute('aria-invalid', 'true');
                 return false;
