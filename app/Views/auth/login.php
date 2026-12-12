@@ -2,6 +2,7 @@
 <?= $this->section('title') ?>會員登入<?= $this->endSection() ?>
 <?= $this->section('head') ?>
     <script defer src="<?= esc(base_url('js/auth-slideshow.js'), 'attr') ?>"></script>
+    <script defer src="<?= esc(base_url('js/password-visibility.js'), 'attr') ?>"></script>
 <?= $this->endSection() ?>
 <?= $this->section('content') ?>
     <section class="login-panel">
@@ -19,9 +20,11 @@
                 <label class="login-field">電子郵件
                     <input type="email" name="email" value="<?= old('email', '', 'attr') ?>" autocomplete="username" required>
                 </label>
-                <label class="login-field">密碼
-                    <input type="password" name="password" autocomplete="current-password" required>
-                </label>
+                <?= view('auth/password_field', [
+                    'field' => 'password',
+                    'label' => '密碼',
+                    'autocomplete' => 'current-password',
+                ], ['saveData' => false]) ?>
                 <?php if (setting('Auth.sessionConfig')['allowRemembering']): ?>
                     <label><input type="checkbox" name="remember" <?= old('remember') ? 'checked' : '' ?>> 記住我的登入狀態</label>
                 <?php endif ?>
