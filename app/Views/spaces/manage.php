@@ -29,6 +29,9 @@
                 <?php foreach ($rooms as $room): ?>
                     <tr>
                         <th scope="row">
+                            <?php if ($room['cover'] !== null): ?>
+                                <img class="manage-thumb" src="<?= esc($room['cover']['url'], 'attr') ?>" alt="" loading="lazy">
+                            <?php endif ?>
                             <span class="room-code"><?= esc($room['code']) ?></span>
                             <span><?= esc($room['name']) ?></span>
                         </th>
@@ -36,6 +39,7 @@
                         <td>
                             <a class="room-edit" href="<?= esc(url_to('admin.spaces.edit', $room['id']), 'attr') ?>"
                                 aria-label="編輯 <?= esc($room['name'], 'attr') ?>">編輯</a>
+                            <a class="room-edit" href="<?= esc(url_to('admin.spaces.edit', $room['id']) . '#room-photos', 'attr') ?>">管理照片</a>
                         </td>
                     </tr>
                 <?php endforeach ?>

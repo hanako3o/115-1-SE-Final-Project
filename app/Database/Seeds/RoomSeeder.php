@@ -8,13 +8,20 @@ class RoomSeeder extends Seeder
 {
     public function run(): void
     {
-        // Source: https://cm.ncnu.edu.tw/p/403-1066-1366-1.php?Lang=zh-tw
-        $rooms = [
-            ['code' => '112', 'name' => '管112教室', 'floor' => '1F', 'description' => '可容納 50 人。'],
-            ['code' => '115', 'name' => '管115教室', 'floor' => '1F', 'description' => '可容納 50 人。'],
-            ['code' => '215', 'name' => '管215教室', 'floor' => '2F', 'description' => '可容納 100 人。'],
-        ];
-
-        $this->db->table('rooms')->ignore()->insertBatch($rooms);
+        $catalog = json_decode(file_get_contents(APPPATH . 'Config/room-photos.json'), true, flags: JSON_THROW_ON_ERROR);
+        $table = $this->db->table('rooms');
+        $existing = array_flip(array_column($table->select('code')->get()->getResultArray(), 'code'));
+        $rooms = [];
+        foreach (array_diff_key($catalog['rooms'], $existing) as $code => $room) {
+            $rooms[] = [
+                'code' => (string) $code,
+                'name' => $room['name'],
+                'floor' => $room['floor'],
+                'description' => sprintf('可容納 %d 人。', $room['capacity']),
+            ];
+        }
+        if ($rooms !== []) {
+            $table->ignore()->insertBatch($rooms);
+        }
     }
 }

@@ -3,11 +3,13 @@
 use CodeIgniter\Router\RouteCollection;
 
 /** @var RouteCollection $routes */
-$routes->get('/', 'Home::index');
+$routes->get('/', 'Spaces::index');
 $routes->get('spaces', 'Spaces::index', ['as' => 'spaces']);
-$routes->get('spaces/map', 'Spaces::map', ['as' => 'spaces.map']);
+$routes->get('spaces/panorama-credits', 'Spaces::panoramaCredits', ['as' => 'spaces.panorama-credits']);
+$routes->get('spaces/catalog/(:segment)', 'Spaces::catalogRoom/$1', ['as' => 'spaces.catalog']);
 $routes->get('spaces/(:num)', 'Spaces::show/$1', ['as' => 'spaces.show']);
 $routes->get('spaces/(:num)/panorama', 'Spaces::panorama/$1', ['as' => 'spaces.panorama']);
+$routes->get('spaces/(:num)/photo/(:segment)', 'Spaces::photo/$1/$2', ['as' => 'spaces.photo']);
 $routes->get('spaces/(:num)/reserve', 'Spaces::reserve/$1', ['as' => 'spaces.reserve', 'filter' => 'session']);
 service('auth')->routes($routes, ['only' => ['login', 'logout']]);
 $routes->get('register', 'Registration::registerView', ['as' => 'register']);
@@ -23,6 +25,7 @@ $routes->group('admin', ['filter' => ['session', 'group:admin']], static functio
     $routes->get('spaces/(:num)/edit', 'ManageSpaces::edit/$1', ['as' => 'admin.spaces.edit']);
     $routes->post('spaces/(:num)', 'ManageSpaces::update/$1', ['as' => 'admin.spaces.update']);
     $routes->post('spaces/(:num)/delete', 'ManageSpaces::delete/$1', ['as' => 'admin.spaces.delete']);
+    $routes->post('spaces/(:num)/photos', 'ManageSpaces::photos/$1', ['as' => 'admin.spaces.photos']);
 });
 
 $scheduleAccess = ['filter' => ['session', 'group:teacher,admin']];

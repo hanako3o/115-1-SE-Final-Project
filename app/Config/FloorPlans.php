@@ -6,6 +6,36 @@ use CodeIgniter\Config\BaseConfig;
 
 class FloorPlans extends BaseConfig
 {
-    /** @var array<string, array{image: string, markers: array<string, array{x: float, y: float}>}> */
-    public array $floors = [];
+    /** @var array<string, array<string, array{float, float}>> Coordinates are percentages of the full image. */
+    public array $markers = [
+        'B1' => [
+            'B11' => [67.19, 40.33],
+            'B15' => [67.19, 75.89],
+        ],
+        '1F' => [
+            '112' => [67.13, 52.11],
+            '115' => [67.13, 68.33],
+        ],
+        '2F' => [
+            '213' => [67.19, 60.56],
+            '215' => [67.19, 74.78],
+            '226' => [57.06, 91.33],
+            '228' => [50.81, 91.33],
+            '241' => [17.94, 91.33],
+            '255' => [8.06, 60.11],
+            '260' => [8.06, 34.56],
+            '268' => [22.81, 38.22],
+        ],
+        '3F' => [
+            '312' => [67.19, 41.00],
+            '352' => [8.06, 72.00],
+            '371' => [22.50, 38.33],
+        ],
+        '4F' => [
+            '427' => [59.94, 91.33],
+            '443' => [14.06, 91.33],
+            '457' => [8.06, 52.56],
+        ],
+        '5F' => [],
+    ];
 }
