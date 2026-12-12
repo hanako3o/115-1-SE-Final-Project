@@ -26,8 +26,8 @@ class SchedulesController extends BaseController
         $db = \Config\Database::connect();
         $roomOptions = (new RoomDirectory($db))->options();
 
-        // 撈取所有使用者清單（供管理員指派老師，以及顯示老師名稱）
-        $users = $db->table('users')->select('id, username')->get()->getResultArray();
+        // 僅撈取具備 teacher 或 admin 權限且非停用狀態的使用者作為可指派老師
+        $users = $this->eligibleTeachers($db);
 
         // 撈取全部排課資料（JOIN 老師名稱）
         $allSchedules = $this->scheduleModel
@@ -42,7 +42,7 @@ class SchedulesController extends BaseController
             ? $allSchedules
             : array_filter($allSchedules, fn($s) => $s['teacher_id'] == auth()->id());
 
-        // 偵測時間衝突（同日期且時間重疊，且為同一教室或同一老師）
+        // 偵測時間衝突（排除已退件 rejected 課程，比對同日期且時間重疊之同教室或同老師）
         $conflicts = [];
         $count = count($allSchedules);
         for ($i = 0; $i < $count; $i++) {
@@ -50,8 +50,11 @@ class SchedulesController extends BaseController
                 $a = $allSchedules[$i];
                 $b = $allSchedules[$j];
 
+                if (($a['status'] ?? '') === 'rejected' || ($b['status'] ?? '') === 'rejected') {
+                    continue;
+                }
+
                 if ($a['schedule_date'] && $a['schedule_date'] === $b['schedule_date']) {
-                    // 時間區間重疊條件（包含開始時間相同、結束時間相同，或時間區間交叉重疊）
                     $isOverlap = ($a['start_time'] === $b['start_time'])
                         || ($a['start_time'] < $b['end_time'] && $a['end_time'] > $b['start_time']);
 
@@ -93,10 +96,15 @@ class SchedulesController extends BaseController
         }
 
         $isAdmin = auth()->user()->inGroup('admin');
-        // 管理員可指定 teacher_id，一般老師只能為自己登記
-        $teacherId = ($isAdmin && $this->request->getPost('teacher_id'))
-            ? $this->request->getPost('teacher_id')
-            : auth()->id();
+        $teacherId = (int) auth()->id();
+
+        if ($isAdmin && $this->request->getPost('teacher_id')) {
+            $requestedTeacherId = TimeSlot::positiveInt($this->request->getPost('teacher_id'));
+            if (! $this->isValidTeacherId($requestedTeacherId)) {
+                return redirect()->route('schedules')->with('error', '所選授課老師無效或不具備教師權限。');
+            }
+            $teacherId = $requestedTeacherId;
+        }
 
         $fields = $this->request->getPost(['room_id', 'course_name', 'schedule_date', 'start_time', 'end_time']);
         $data = $this->scheduleData($fields);
@@ -133,22 +141,28 @@ class SchedulesController extends BaseController
             return redirect()->route('schedules')->with('error', $updateData);
         }
 
-        // 管理員可重新指派老師與調整狀態
         if ($isAdmin) {
             if ($this->request->getPost('teacher_id')) {
-                $updateData['teacher_id'] = $this->request->getPost('teacher_id');
+                $requestedTeacherId = TimeSlot::positiveInt($this->request->getPost('teacher_id'));
+                if (! $this->isValidTeacherId($requestedTeacherId)) {
+                    return redirect()->route('schedules')->with('error', '所選授課老師無效或不具備教師權限。');
+                }
+                $updateData['teacher_id'] = $requestedTeacherId;
             }
             $status = $this->request->getPost('status');
             if (in_array($status, ['pending', 'approved', 'rejected'], true)) {
                 $updateData['status'] = $status;
             }
+        } else {
+            // 一般老師修改排課內容後，狀態必須重回 pending 重新審核
+            $updateData['status'] = 'pending';
         }
 
         if (! $this->scheduleModel->update($id, $updateData)) {
             return redirect()->route('schedules')->with('error', '排課儲存失敗。');
         }
 
-        return redirect()->route('schedules')->with('message', '課程排課已更新！');
+        return redirect()->route('schedules')->with('message', $isAdmin ? '課程排課已更新！' : '課程排課已更新，並重新送出審核！');
     }
 
     public function delete($id)
@@ -199,6 +213,34 @@ class SchedulesController extends BaseController
             'status'    => 'success',
             'csrf_hash' => csrf_hash(),
         ]);
+    }
+
+    private function eligibleTeachers($db = null): array
+    {
+        $db ??= \Config\Database::connect();
+
+        return $db->table('users')
+            ->distinct()
+            ->select('users.id, users.username')
+            ->join('auth_groups_users', 'auth_groups_users.user_id = users.id', 'inner')
+            ->whereIn('auth_groups_users.group', ['teacher', 'admin'])
+            ->orderBy('users.id', 'ASC')
+            ->get()
+            ->getResultArray();
+    }
+
+    private function isValidTeacherId(int $teacherId): bool
+    {
+        if ($teacherId <= 0) {
+            return false;
+        }
+        foreach ($this->eligibleTeachers() as $u) {
+            if ((int) $u['id'] === $teacherId) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function scheduleData(array $fields): array|string

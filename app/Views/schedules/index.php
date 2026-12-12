@@ -1,8 +1,6 @@
 <?= $this->extend('layouts/main') ?>
 <?= $this->section('styles') ?>
 
-    
-    
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
     <style>
@@ -173,10 +171,15 @@
                                         <?php if ($isAdmin): ?>
                                             <select name="status" form="<?= $editForm ?>" class="form-select form-select-sm" aria-label="排課狀態">
                                                 <option value="pending" <?= $row['status'] === 'pending' ? 'selected' : '' ?>>pending</option>
-                                                <option value="approved" <?= $row['status'] === 'approved' ? 'selected' : '' ?>>approved</option><option value="rejected" <?= $row['status'] === 'rejected' ? 'selected' : '' ?>>rejected</option>
+                                                <option value="approved" <?= $row['status'] === 'approved' ? 'selected' : '' ?>>approved</option>
+                                                <option value="rejected" <?= $row['status'] === 'rejected' ? 'selected' : '' ?>>rejected</option>
                                             </select>
                                         <?php else: ?>
-                                            <span class="badge bg-info text-dark"><?= esc($row['status']) ?></span>
+                                            <?php
+                                            $badgeClass = $row['status'] === 'approved' ? 'bg-success' : ($row['status'] === 'rejected' ? 'bg-secondary' : 'bg-primary');
+                                            $statusLabel = $row['status'] === 'approved' ? '已核准' : ($row['status'] === 'rejected' ? '已退件' : '審核中');
+                                            ?>
+                                            <span class="badge <?= $badgeClass ?>"><?= $statusLabel ?></span>
                                         <?php endif; ?>
                                     </td>
                                     <td class="d-flex gap-1">
