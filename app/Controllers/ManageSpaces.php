@@ -2,17 +2,27 @@
 
 namespace App\Controllers;
 
+use App\Libraries\RoomPhotos;
 use App\Models\RoomModel;
 use CodeIgniter\Database\Exceptions\DatabaseException;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\HTTP\ResponseInterface;
+use InvalidArgumentException;
+use Throwable;
 
 class ManageSpaces extends BaseController
 {
     public function index(): string
     {
+        $rooms = model(RoomModel::class)->orderBy('code')->findAll();
+        $media = new RoomPhotos();
+        foreach ($rooms as &$room) {
+            $room['cover'] = $media->forRoom($room)['cover'];
+        }
+        unset($room);
+
         return view('spaces/manage', [
-            'rooms' => model(RoomModel::class)->orderBy('code')->findAll(),
+            'rooms' => $rooms,
         ]);
     }
 
@@ -28,12 +38,38 @@ class ManageSpaces extends BaseController
 
     public function edit(string $id): string
     {
-        return view('spaces/form', ['room' => $this->findRoom($id)]);
+        $room = $this->findRoom($id);
+
+        return view('spaces/form', ['room' => $room, 'media' => (new RoomPhotos())->forRoom($room)]);
     }
 
     public function update(string $id): ResponseInterface
     {
         return $this->saveRoom((int) $this->findRoom($id)['id']);
+    }
+
+    public function photos(string $id): ResponseInterface
+    {
+        $room = $this->findRoom($id);
+        $operation = $this->request->getPost('operation');
+        $key = $this->request->getPost('photo_key');
+        $redirect = redirect()->to(url_to('admin.spaces.edit', $id) . '#room-photos');
+        try {
+            (new RoomPhotos())->change(
+                $room,
+                is_string($operation) ? $operation : '',
+                is_string($key) ? $key : '',
+                $this->request->getFile('photo'),
+            );
+        } catch (InvalidArgumentException $exception) {
+            return $redirect->with('photoError', $exception->getMessage());
+        } catch (Throwable $exception) {
+            log_message('error', 'Room photo update failed: {message}', ['message' => $exception->getMessage()]);
+
+            return $redirect->with('photoError', '無法儲存照片，請重新整理後再試。');
+        }
+
+        return $redirect->with('photoMessage', '已更新教室照片。');
     }
 
     public function delete(string $id): ResponseInterface
@@ -139,6 +175,7 @@ class ManageSpaces extends BaseController
         return $this->response->setStatusCode(422)->setBody(view('spaces/form', [
             'room' => $room + ['id' => $id],
             'errors' => $errors,
+            'media' => $id === null ? null : (new RoomPhotos())->forRoom($this->findRoom((string) $id)),
         ]));
     }
 }

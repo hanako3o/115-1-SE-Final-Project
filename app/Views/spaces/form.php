@@ -43,6 +43,7 @@ $fields = [
     </form>
 
     <?php if ($editing): ?>
+        <?= view('spaces/photo_manager', ['room' => $room, 'media' => $media], ['saveData' => false]) ?>
         <details class="delete-room">
             <summary>刪除教室</summary>
             <p>刪除後，訪客將無法從清單找到這間教室。</p>

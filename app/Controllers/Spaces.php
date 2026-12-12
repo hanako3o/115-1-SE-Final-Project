@@ -2,30 +2,92 @@
 
 namespace App\Controllers;
 
+use App\Libraries\RoomPhotos;
 use App\Models\RoomModel;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\HTTP\RedirectResponse;
+use CodeIgniter\HTTP\ResponseInterface;
+use Config\FloorPlans;
+use Config\PanoramaExamples;
 
 class Spaces extends BaseController
 {
     public function index(): string
     {
+        $plans = config(FloorPlans::class)->markers;
+        $mapView = $this->request->getGet('view') === 'map';
+        $rooms = $this->listedRooms();
+        $roomsByFloor = array_fill_keys(array_keys($plans), []);
+        foreach ($rooms as $room) {
+            $roomsByFloor[$room['floor']][] = $room;
+        }
+        $floors = array_map('strval', array_keys($mapView ? $plans : $roomsByFloor));
+        $floor = $this->selectedFloor($floors) ?? ($mapView ? '1F' : null);
+        $cards = $floor === null ? $rooms : $roomsByFloor[$floor];
+
         return view('spaces/index', [
-            'rooms' => model(RoomModel::class)->orderBy('code')->findAll(),
+            'mapView' => $mapView,
+            'floors' => $floors,
+            'floor' => $floor,
+            'cards' => $mapView ? array_values(array_filter($cards, static fn (array $room): bool => $room['registered'])) : $cards,
+            'markers' => $mapView ? $plans[$floor] : [],
         ]);
     }
 
     public function show(string $id): string
     {
         $room = $this->findRoom($id);
+        return $this->renderRoom($room);
+    }
 
-        return view('spaces/show', [
-            'room' => $room,
-            'hasPanorama' => $this->panoramaPath($room['code']) !== null,
+    public function catalogRoom(string $code): string|RedirectResponse
+    {
+        $gallery = (new RoomPhotos())->catalog()[$code] ?? null;
+        if ($gallery === null) {
+            throw PageNotFoundException::forPageNotFound('找不到這間教室。');
+        }
+
+        $room = model(RoomModel::class)->where('code', $code)->first();
+        if ($room !== null) {
+            return redirect()->to(url_to('spaces.show', $room['id']));
+        }
+
+        return $this->renderRoom([
+            'code' => $code,
+            'name' => $gallery['name'],
+            'floor' => $gallery['floor'],
         ]);
     }
 
-    public function panorama(string $id): string
+    public function photo(string $id, string $file): ResponseInterface
+    {
+        $image = (new RoomPhotos())->uploadedImage((int) $id, $file);
+        $content = $image === null ? false : @file_get_contents($image['path']);
+        if ($content === false) {
+            throw PageNotFoundException::forPageNotFound();
+        }
+
+        return $this->response->setHeader('Content-Type', $image['mime'])
+            ->setHeader('X-Content-Type-Options', 'nosniff')->setBody($content);
+    }
+
+    private function renderRoom(array $room): string
+    {
+        $media = new RoomPhotos();
+        $photos = $media->forRoom($room);
+        $panorama = $this->panoramaPath($room['code']);
+
+        return view('spaces/show', [
+            'room' => $room,
+            'capacity' => $media->catalog()[$room['code']]['capacity'] ?? null,
+            'photos' => array_values($photos['photos']),
+            'cover' => $photos['cover'],
+            'panoramaUrl' => $panorama === null ? null : base_url($panorama),
+            'panoramaExample' => isset(config(PanoramaExamples::class)->rooms[$room['code']]),
+        ]);
+    }
+
+    public function panorama(string $id): RedirectResponse
     {
         $room = $this->findRoom($id);
         $path = $this->panoramaPath($room['code']);
@@ -33,7 +95,12 @@ class Spaces extends BaseController
             throw PageNotFoundException::forPageNotFound('此教室尚未提供全景照片。');
         }
 
-        return view('spaces/panorama', ['room' => $room, 'panoramaUrl' => base_url($path)]);
+        return redirect()->route('spaces.show', [$id]);
+    }
+
+    public function panoramaCredits(): string
+    {
+        return view('spaces/panorama_credits', ['examples' => config(PanoramaExamples::class)->rooms]);
     }
 
     public function reserve(string $id): RedirectResponse
@@ -43,30 +110,35 @@ class Spaces extends BaseController
         return redirect()->to(site_url('reservations/new') . '?' . http_build_query(['room_id' => $room['id']]));
     }
 
-    public function map(): string
+    private function listedRooms(): array
     {
-        $roomsByFloor = [];
-        foreach (model(RoomModel::class)->orderBy('code')->findAll() as $room) {
-            $roomsByFloor[$room['floor']][] = $room;
-        }
-        uksort($roomsByFloor, 'strnatcasecmp');
-        $floors = array_map('strval', array_keys($roomsByFloor));
+        $media = new RoomPhotos();
+        $catalog = $media->catalog();
+        $registeredRooms = array_column(model(RoomModel::class)->orderBy('code')->findAll(), null, 'code');
+        $rooms = [];
 
-        $requestedFloor = $this->request->getGet('floor');
-        $floor = is_string($requestedFloor) && isset($roomsByFloor[$requestedFloor])
-            ? $requestedFloor
-            : ($floors[0] ?? null);
-        $plan = config('FloorPlans')->floors[$floor] ?? null;
-        if ($plan !== null && ! is_file(FCPATH . $plan['image'])) {
-            $plan = null;
+        foreach ($catalog + $registeredRooms as $code => $entry) {
+            $room = $registeredRooms[$code] ?? null;
+            $photos = $media->forRoom($room ?? ['code' => $code]);
+            $rooms[] = [
+                'name' => $room['name'] ?? $entry['name'],
+                'code' => (string) $code,
+                'floor' => $room['floor'] ?? $entry['floor'],
+                'capacity' => $entry['capacity'] ?? null,
+                'cover' => $photos['cover'],
+                'registered' => $room !== null,
+                'url' => $room === null ? url_to('spaces.catalog', $code) : url_to('spaces.show', $room['id']),
+            ];
         }
 
-        return view('spaces/map', [
-            'floors' => $floors,
-            'floor' => $floor,
-            'rooms' => $roomsByFloor[$floor] ?? [],
-            'plan' => $plan,
-        ]);
+        return $rooms;
+    }
+
+    private function selectedFloor(array $floors): ?string
+    {
+        $floor = $this->request->getGet('floor');
+
+        return is_string($floor) && in_array($floor, $floors, true) ? $floor : null;
     }
 
     private function findRoom(string $id): array

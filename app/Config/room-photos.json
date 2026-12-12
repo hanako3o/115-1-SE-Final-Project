@@ -1,0 +1,725 @@
+{
+  "source": "https://cm.ncnu.edu.tw/p/403-1066-1366-1.php?Lang=zh-tw",
+  "rooms": {
+    "B11": {
+      "floor": "B1",
+      "name": "B11袁頌西",
+      "capacity": 100,
+      "source": "https://cm.ncnu.edu.tw/p/406-1066-31715,r1366.php?Lang=zh-tw",
+      "cover": {
+        "file": "images/rooms/B11/cover.jpg",
+        "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/711/m/mczh-tw1200x400_small31715_82865360163.jpg",
+        "width": 600,
+        "height": 400
+      },
+      "photos": [
+        {
+          "file": "images/rooms/B11/01.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/711/m/mczh-tw1920x1080_large11247_47150506266.jpg",
+          "width": 1706,
+          "height": 960
+        },
+        {
+          "file": "images/rooms/B11/02.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/711/m/mczh-tw1920x1080_large11248_882701006266.jpg",
+          "width": 1706,
+          "height": 960
+        },
+        {
+          "file": "images/rooms/B11/03.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/711/m/mczh-tw1920x1080_large9278_924766158508.jpg",
+          "width": 1440,
+          "height": 1080
+        },
+        {
+          "file": "images/rooms/B11/04.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/711/m/mczh-tw1920x1080_large9292_329029897559.jpg",
+          "width": 1440,
+          "height": 1080
+        },
+        {
+          "file": "images/rooms/B11/05.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/711/m/mczh-tw1920x1080_large9293_971984397560.jpg",
+          "width": 1440,
+          "height": 1080
+        },
+        {
+          "file": "images/rooms/B11/06.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/711/m/mczh-tw1920x1080_large9294_302826597560.jpg",
+          "width": 1440,
+          "height": 1080
+        }
+      ]
+    },
+    "B15": {
+      "floor": "B1",
+      "name": "B15未來教室",
+      "capacity": 40,
+      "source": "https://cm.ncnu.edu.tw/p/406-1066-31716,r1366.php?Lang=zh-tw",
+      "cover": {
+        "file": "images/rooms/B15/cover.jpg",
+        "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/779/m/mczh-tw1200x400_small31716_605150661955.jpg",
+        "width": 599,
+        "height": 400
+      },
+      "photos": [
+        {
+          "file": "images/rooms/B15/01.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/779/m/mczh-tw700x700_large9279_468934861973.jpg",
+          "width": 700,
+          "height": 394
+        },
+        {
+          "file": "images/rooms/B15/02.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/779/m/mczh-tw700x700_large9285_616011496670.jpg",
+          "width": 700,
+          "height": 394
+        },
+        {
+          "file": "images/rooms/B15/03.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/779/m/mczh-tw700x700_large9286_876066596670.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/B15/04.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/779/m/mczh-tw700x700_large9287_188167196670.jpg",
+          "width": 700,
+          "height": 525
+        }
+      ]
+    },
+    "115": {
+      "floor": "1F",
+      "name": "管115教室",
+      "capacity": 50,
+      "source": "https://cm.ncnu.edu.tw/p/406-1066-31722,r1366.php?Lang=zh-tw",
+      "cover": {
+        "file": "images/rooms/115/cover.jpg",
+        "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/924/m/mczh-tw1200x400_small31722_82221596159.jpg",
+        "width": 600,
+        "height": 400
+      },
+      "photos": [
+        {
+          "file": "images/rooms/115/01.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/924/m/mczh-tw700x700_large9281_186602496195.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/115/02.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/924/m/mczh-tw700x700_large9282_766450796196.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/115/03.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/924/m/mczh-tw700x700_large9283_518807596196.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/115/04.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/924/m/mczh-tw700x700_large9284_586734196196.jpg",
+          "width": 700,
+          "height": 525
+        }
+      ]
+    },
+    "112": {
+      "floor": "1F",
+      "name": "管112教室",
+      "capacity": 50,
+      "source": "https://cm.ncnu.edu.tw/p/406-1066-31717,r1366.php?Lang=zh-tw",
+      "cover": {
+        "file": "images/rooms/112/cover.jpg",
+        "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/324/m/mczh-tw1200x400_small31717_850463062086.jpg",
+        "width": 600,
+        "height": 400
+      },
+      "photos": [
+        {
+          "file": "images/rooms/112/01.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/324/m/mczh-tw700x700_large9280_705941062113.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/112/02.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/324/m/mczh-tw700x700_large9288_976611596779.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/112/03.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/324/m/mczh-tw700x700_large9289_610427996779.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/112/04.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/324/m/mczh-tw700x700_large9290_180242596779.jpg",
+          "width": 700,
+          "height": 525
+        }
+      ]
+    },
+    "213": {
+      "floor": "2F",
+      "name": "管213教室",
+      "capacity": 50,
+      "source": "https://cm.ncnu.edu.tw/p/406-1066-31723,r1366.php?Lang=zh-tw",
+      "cover": {
+        "file": "images/rooms/213/cover.jpg",
+        "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/93/m/mczh-tw1200x400_small31723_307087297666.jpg",
+        "width": 600,
+        "height": 400
+      },
+      "photos": [
+        {
+          "file": "images/rooms/213/01.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/93/m/mczh-tw700x700_large9295_372750997698.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/213/02.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/93/m/mczh-tw700x700_large9296_477438697698.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/213/03.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/93/m/mczh-tw700x700_large9297_701561597698.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/213/04.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/93/m/mczh-tw700x700_large9298_269705797698.jpg",
+          "width": 700,
+          "height": 525
+        }
+      ]
+    },
+    "215": {
+      "floor": "2F",
+      "name": "管215教室",
+      "capacity": 100,
+      "source": "https://cm.ncnu.edu.tw/p/406-1066-32059,r1366.php?Lang=zh-tw",
+      "cover": {
+        "file": "images/rooms/215/cover.jpg",
+        "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/168/m/mczh-tw1200x400_small32059_717493156627.jpg",
+        "width": 600,
+        "height": 400
+      },
+      "photos": [
+        {
+          "file": "images/rooms/215/01.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/168/m/mczh-tw700x700_large9398_609797856720.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/215/02.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/168/m/mczh-tw700x700_large9399_879123556721.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/215/03.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/168/m/mczh-tw700x700_large9400_13303656721.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/215/04.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/168/m/mczh-tw700x700_large9401_612451956721.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/215/05.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/168/m/mczh-tw700x700_large9402_600302656721.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/215/06.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/168/m/mczh-tw700x700_large9403_288500556721.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/215/07.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/168/m/mczh-tw700x700_large9404_326750656721.jpg",
+          "width": 700,
+          "height": 525
+        }
+      ]
+    },
+    "226": {
+      "floor": "2F",
+      "name": "管226教室",
+      "capacity": 80,
+      "source": "https://cm.ncnu.edu.tw/p/406-1066-32060,r1366.php?Lang=zh-tw",
+      "cover": {
+        "file": "images/rooms/226/cover.jpg",
+        "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/241/m/mczh-tw1200x400_small32060_210068356903.jpg",
+        "width": 600,
+        "height": 400
+      },
+      "photos": [
+        {
+          "file": "images/rooms/226/01.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/241/m/mczh-tw700x700_large9405_738193656931.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/226/02.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/241/m/mczh-tw700x700_large9406_921381156931.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/226/03.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/241/m/mczh-tw700x700_large9407_530459056931.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/226/04.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/241/m/mczh-tw700x700_large9408_991230456931.jpg",
+          "width": 700,
+          "height": 525
+        }
+      ]
+    },
+    "228": {
+      "floor": "2F",
+      "name": "管228教室",
+      "capacity": 80,
+      "source": "https://cm.ncnu.edu.tw/p/406-1066-32061,r1366.php?Lang=zh-tw",
+      "cover": {
+        "file": "images/rooms/228/cover.jpg",
+        "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/806/m/mczh-tw1200x400_small32061_598418358146.jpg",
+        "width": 600,
+        "height": 400
+      },
+      "photos": [
+        {
+          "file": "images/rooms/228/01.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/806/m/mczh-tw700x700_large9409_960589058189.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/228/02.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/806/m/mczh-tw700x700_large9410_633705558189.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/228/03.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/806/m/mczh-tw700x700_large9411_613317258189.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/228/04.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/806/m/mczh-tw700x700_large9412_417170758189.jpg",
+          "width": 700,
+          "height": 525
+        }
+      ]
+    },
+    "241": {
+      "floor": "2F",
+      "name": "管241教室",
+      "capacity": 100,
+      "source": "https://cm.ncnu.edu.tw/p/406-1066-32062,r1366.php?Lang=zh-tw",
+      "cover": {
+        "file": "images/rooms/241/cover.jpg",
+        "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/802/m/mczh-tw1200x400_small32062_101518860650.jpg",
+        "width": 600,
+        "height": 400
+      },
+      "photos": [
+        {
+          "file": "images/rooms/241/01.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/802/m/mczh-tw700x700_large9413_1822660694.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/241/02.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/802/m/mczh-tw700x700_large9414_24635060694.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/241/03.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/802/m/mczh-tw700x700_large9415_177105660694.jpg",
+          "width": 700,
+          "height": 525
+        }
+      ]
+    },
+    "255": {
+      "floor": "2F",
+      "name": "管255會議室",
+      "capacity": 30,
+      "source": "https://cm.ncnu.edu.tw/p/406-1066-32204,r1366.php?Lang=zh-tw",
+      "cover": {
+        "file": "images/rooms/255/cover.jpg",
+        "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/376/m/mczh-tw1200x400_small32204_329683013333.jpg",
+        "width": 533,
+        "height": 400
+      },
+      "photos": [
+        {
+          "file": "images/rooms/255/01.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/376/m/mczh-tw700x700_large9465_185289213333.jpg",
+          "width": 700,
+          "height": 525
+        }
+      ]
+    },
+    "260": {
+      "floor": "2F",
+      "name": "管260教室",
+      "capacity": 120,
+      "source": "https://cm.ncnu.edu.tw/p/406-1066-32063,r1366.php?Lang=zh-tw",
+      "cover": {
+        "file": "images/rooms/260/cover.jpg",
+        "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/634/m/mczh-tw1200x400_small32063_606037360792.jpg",
+        "width": 600,
+        "height": 400
+      },
+      "photos": [
+        {
+          "file": "images/rooms/260/01.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/634/m/mczh-tw700x700_large9416_760983960844.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/260/02.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/634/m/mczh-tw700x700_large9417_320867960844.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/260/03.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/634/m/mczh-tw700x700_large9418_599045560844.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/260/04.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/634/m/mczh-tw700x700_large9419_51987160845.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/260/05.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/634/m/mczh-tw700x700_large9420_638006560845.jpg",
+          "width": 700,
+          "height": 525
+        }
+      ]
+    },
+    "268": {
+      "floor": "2F",
+      "name": "管268教室",
+      "capacity": 270,
+      "source": "https://cm.ncnu.edu.tw/p/406-1066-32064,r1366.php?Lang=zh-tw",
+      "cover": {
+        "file": "images/rooms/268/cover.jpg",
+        "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/965/m/mczh-tw1200x400_small32064_834259260917.jpg",
+        "width": 600,
+        "height": 400
+      },
+      "photos": [
+        {
+          "file": "images/rooms/268/01.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/965/m/mczh-tw700x700_large9421_91193961010.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/268/02.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/965/m/mczh-tw700x700_large9422_269912661011.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/268/03.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/965/m/mczh-tw700x700_large9423_932644161011.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/268/04.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/965/m/mczh-tw700x700_large9424_230805861011.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/268/05.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/965/m/mczh-tw700x700_large9425_155008161011.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/268/06.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/965/m/mczh-tw700x700_large9426_847140061011.jpg",
+          "width": 700,
+          "height": 525
+        }
+      ]
+    },
+    "312": {
+      "floor": "3F",
+      "name": "管312教室",
+      "capacity": 40,
+      "source": "https://cm.ncnu.edu.tw/p/406-1066-32066,r1366.php?Lang=zh-tw",
+      "cover": {
+        "file": "images/rooms/312/cover.jpg",
+        "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/800/m/mczh-tw1200x400_small32066_453224061774.jpg",
+        "width": 599,
+        "height": 400
+      },
+      "photos": [
+        {
+          "file": "images/rooms/312/01.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/800/m/mczh-tw700x700_large9432_880830761811.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/312/02.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/800/m/mczh-tw700x700_large9433_395847661811.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/312/03.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/800/m/mczh-tw700x700_large9434_377554161811.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/312/04.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/800/m/mczh-tw700x700_large9435_779694661812.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/312/05.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/800/m/mczh-tw700x700_large9436_837484261812.jpg",
+          "width": 700,
+          "height": 525
+        }
+      ]
+    },
+    "352": {
+      "floor": "3F",
+      "name": "默契咖啡",
+      "capacity": 42,
+      "source": "https://cm.ncnu.edu.tw/p/406-1066-32205,r1366.php?Lang=zh-tw",
+      "cover": {
+        "file": "images/rooms/352/cover.jpg",
+        "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/118/m/mczh-tw1200x400_small32205_240623413484.jpg",
+        "width": 600,
+        "height": 400
+      },
+      "photos": [
+        {
+          "file": "images/rooms/352/01.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/118/m/mczh-tw700x700_large9466_813178113484.jpg",
+          "width": 525,
+          "height": 700
+        }
+      ]
+    },
+    "371": {
+      "floor": "3F",
+      "name": "管371教室",
+      "capacity": 250,
+      "source": "https://cm.ncnu.edu.tw/p/406-1066-32067,r1366.php?Lang=zh-tw",
+      "cover": {
+        "file": "images/rooms/371/cover.jpg",
+        "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/347/m/mczh-tw1200x400_small32067_798880362188.jpg",
+        "width": 600,
+        "height": 400
+      },
+      "photos": [
+        {
+          "file": "images/rooms/371/01.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/347/m/mczh-tw700x700_large9437_607455562255.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/371/02.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/347/m/mczh-tw700x700_large9438_755342862255.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/371/03.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/347/m/mczh-tw700x700_large9439_429627662255.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/371/04.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/347/m/mczh-tw700x700_large9440_369410662255.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/371/05.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/347/m/mczh-tw700x700_large9441_498965762255.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/371/06.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/347/m/mczh-tw700x700_large9442_876238062255.jpg",
+          "width": 700,
+          "height": 525
+        }
+      ]
+    },
+    "427": {
+      "floor": "4F",
+      "name": "管427教室",
+      "capacity": 40,
+      "source": "https://cm.ncnu.edu.tw/p/406-1066-32068,r1366.php?Lang=zh-tw",
+      "cover": {
+        "file": "images/rooms/427/cover.jpg",
+        "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/471/m/mczh-tw1200x400_small32068_73100062364.jpg",
+        "width": 600,
+        "height": 400
+      },
+      "photos": [
+        {
+          "file": "images/rooms/427/01.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/471/m/mczh-tw700x700_large9443_570950462363.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/427/02.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/471/m/mczh-tw700x700_large9444_792584862364.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/427/03.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/471/m/mczh-tw700x700_large9445_922714962364.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/427/04.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/471/m/mczh-tw700x700_large9446_676634062364.jpg",
+          "width": 700,
+          "height": 525
+        }
+      ]
+    },
+    "443": {
+      "floor": "4F",
+      "name": "管443教室",
+      "capacity": 50,
+      "source": "https://cm.ncnu.edu.tw/p/406-1066-32069,r1366.php?Lang=zh-tw",
+      "cover": {
+        "file": "images/rooms/443/cover.jpg",
+        "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/850/m/mczh-tw1200x400_small32069_176120362621.jpg",
+        "width": 600,
+        "height": 400
+      },
+      "photos": [
+        {
+          "file": "images/rooms/443/01.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/850/m/mczh-tw700x700_large9447_238593762621.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/443/02.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/850/m/mczh-tw700x700_large9448_21735762621.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/443/03.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/850/m/mczh-tw700x700_large9449_255406762621.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/443/04.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/850/m/mczh-tw700x700_large9450_617665862621.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/443/05.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/850/m/mczh-tw700x700_large9451_658361762621.jpg",
+          "width": 700,
+          "height": 525
+        }
+      ]
+    },
+    "457": {
+      "floor": "4F",
+      "name": "管457教室",
+      "capacity": 60,
+      "source": "https://cm.ncnu.edu.tw/p/406-1066-32070,r1366.php?Lang=zh-tw",
+      "cover": {
+        "file": "images/rooms/457/cover.jpg",
+        "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/362/m/mczh-tw1200x400_small32070_441797462705.jpg",
+        "width": 600,
+        "height": 400
+      },
+      "photos": [
+        {
+          "file": "images/rooms/457/01.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/362/m/mczh-tw700x700_large9452_705377262732.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/457/02.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/362/m/mczh-tw700x700_large9453_320808762732.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/457/03.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/362/m/mczh-tw700x700_large9454_426146962733.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/457/04.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/362/m/mczh-tw700x700_large9455_754542262733.jpg",
+          "width": 700,
+          "height": 525
+        },
+        {
+          "file": "images/rooms/457/05.jpg",
+          "source": "https://cm.ncnu.edu.tw/var/file/66/1066/pictures/362/m/mczh-tw700x700_large9456_497220962733.jpg",
+          "width": 700,
+          "height": 525
+        }
+      ]
+    }
+  }
+}
