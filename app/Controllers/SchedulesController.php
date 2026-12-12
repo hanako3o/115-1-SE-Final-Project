@@ -139,7 +139,7 @@ class SchedulesController extends BaseController
                 $updateData['teacher_id'] = $this->request->getPost('teacher_id');
             }
             $status = $this->request->getPost('status');
-            if (in_array($status, ['pending', 'approved'], true)) {
+            if (in_array($status, ['pending', 'approved', 'rejected'], true)) {
                 $updateData['status'] = $status;
             }
         }
