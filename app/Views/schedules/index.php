@@ -1,161 +1,439 @@
-<?= $this->extend('layouts/main') ?>
-<?= $this->section('styles') ?>
+<?php
+/**
+ * 依排課日期推算台灣大專學期代碼與顯示文字（例：2026-09-15 -> 115-1 / 115 學年第 1 學期）
+ */
+$toSemester = static function (?string $date): array {
+    if ($date === null || ! preg_match('/^(\d{4})-(\d{2})-\d{2}$/', $date, $m)) {
+        return ['key' => '', 'label' => '未分類'];
+    }
+    $year = (int) $m[1];
+    $month = (int) $m[2];
+    if ($month >= 8) {
+        $rocYear = $year - 1911;
+        $term = 1;
+    } elseif ($month === 1) {
+        $rocYear = $year - 1912;
+        $term = 1;
+    } else {
+        $rocYear = $year - 1912;
+        $term = 2;
+    }
 
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
-    <style>
-        #calendar { background: #fff; padding: 15px; border-radius: 8px; }
-    </style>
+    return [
+        'key'   => "{$rocYear}-{$term}",
+        'label' => "{$rocYear} 學年第 {$term} 學期",
+    ];
+};
 
+$statusMeta = [
+    'approved' => ['label' => '已核准', 'class' => 'is-approved'],
+    'pending'  => ['label' => '待審核', 'class' => 'is-pending'],
+    'rejected' => ['label' => '已退件', 'class' => 'is-rejected'],
+];
+
+$conflictReasonsById = [];
+foreach ($conflicts as $c) {
+    $idA = (int) ($c['course_a']['id'] ?? 0);
+    $idB = (int) ($c['course_b']['id'] ?? 0);
+    $reason = (string) ($c['reason'] ?? '時段重疊');
+    if ($idA > 0) {
+        $conflictReasonsById[$idA][] = $reason;
+    }
+    if ($idB > 0) {
+        $conflictReasonsById[$idB][] = $reason;
+    }
+}
+foreach ($conflictReasonsById as $id => $list) {
+    $conflictReasonsById[$id] = array_values(array_unique($list));
+}
+
+$semesters = [];
+$todaySemester = $toSemester(date('Y-m-d'));
+if ($todaySemester['key'] !== '') {
+    $semesters[$todaySemester['key']] = $todaySemester['label'];
+}
+
+$statusCounts = ['approved' => 0, 'pending' => 0, 'rejected' => 0];
+$calendarEvents = [];
+foreach ($allSchedules as $item) {
+    $st = isset($statusMeta[$item['status'] ?? '']) ? $item['status'] : 'pending';
+    $statusCounts[$st]++;
+    $sem = $toSemester($item['schedule_date'] ?? null);
+    if ($sem['key'] !== '') {
+        $semesters[$sem['key']] = $sem['label'];
+    }
+    if (! empty($item['schedule_date'])) {
+        $itemId = (int) $item['id'];
+        $reasons = $conflictReasonsById[$itemId] ?? [];
+        $calendarEvents[] = [
+            'id'           => $itemId,
+            'courseName'   => (string) $item['course_name'],
+            'teacherId'    => (int) ($item['teacher_id'] ?? 0),
+            'teacherName'  => (string) ($item['teacher_name'] ?? '未指派'),
+            'roomId'       => (int) ($item['room_id'] ?? 0),
+            'roomLabel'    => (string) ($roomOptions[$item['room_id']] ?? '未指定教室'),
+            'date'         => (string) $item['schedule_date'],
+            'startTime'    => (string) $item['start_time'],
+            'endTime'      => (string) $item['end_time'],
+            'startShort'   => substr((string) $item['start_time'], 0, 5),
+            'endShort'     => substr((string) $item['end_time'], 0, 5),
+            'status'       => $st,
+            'statusLabel'  => $statusMeta[$st]['label'],
+            'semester'     => $sem['key'],
+            'hasConflict'  => $reasons !== [],
+            'conflictText' => implode('、', $reasons),
+        ];
+    }
+}
+krsort($semesters);
+
+$schedulingConfig = [
+    'csrfName'      => csrf_token(),
+    'csrfHash'      => csrf_hash(),
+    'isAdmin'       => (bool) $isAdmin,
+    'dragUpdateUrl' => site_url('schedules/drag-update'),
+    'events'        => $calendarEvents,
+];
+?>
+<?= $this->extend('spaces/layout') ?>
+<?= $this->section('title') ?>志願排課<?= $this->endSection() ?>
+<?= $this->section('head') ?>
+    <link rel="stylesheet" href="<?= esc(base_url('css/scheduling.css'), 'attr') ?>">
+    <script defer src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
+    <script defer src="<?= esc(base_url('js/scheduling.js'), 'attr') ?>"></script>
 <?= $this->endSection() ?>
 <?= $this->section('content') ?>
-
-<div class="container py-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h2>
-            志願排課模組
-            <?php if ($isAdmin): ?>
-                <span class="badge bg-danger fs-6">管理員模式 (可指派老師與拖曳日曆)</span>
-            <?php else: ?>
-                <span class="badge bg-secondary fs-6">教師模式</span>
-            <?php endif; ?>
-        </h2>
-        <div class="small"><span class="badge bg-success">已核准 approved</span> <span class="badge bg-primary">審核中 pending</span> <span class="badge bg-secondary">已退件 rejected</span></div>
+<div class="sched-page">
+    <div class="page-heading sched-heading">
+        <div class="sched-heading-main">
+            <div class="sched-heading-title">
+                <h1>志願排課</h1>
+                <?php if ($isAdmin): ?>
+                    <span class="sched-role-pill is-admin">管理員模式</span>
+                <?php else: ?>
+                    <span class="sched-role-pill">教師模式</span>
+                <?php endif ?>
+            </div>
+            <p>
+                <?= $isAdmin
+                    ? '檢視全校週課表、指派授課老師與審核狀態，並可直接於週日曆拖曳調整課程時段。'
+                    : '登記個人志願排課時段、檢視全校週課表，並隨時修改尚未定案的排課申請。' ?>
+            </p>
+        </div>
+        <div class="sched-heading-actions">
+            <a class="sched-btn sched-btn-primary" href="#create-schedule-section">
+                <?= $isAdmin ? '新增課程排課' : '登記志願排課' ?>
+            </a>
+            <a class="sched-btn sched-btn-secondary" href="#schedule-list-section">課程清單</a>
+        </div>
     </div>
 
-    <?php if (session()->getFlashdata('message')): ?>
-        <div class="alert alert-success"><?= esc(session()->getFlashdata('message')) ?></div>
-    <?php endif; ?>
-    <?php if (session()->getFlashdata('error')): ?>
-        <div class="alert alert-danger"><?= esc(session()->getFlashdata('error')) ?></div>
-    <?php endif; ?>
-
-    <!-- 管理員專屬：時間衝突課程清單 -->
-    <?php if ($isAdmin): ?>
-        <div class="card mb-4 border-danger shadow-sm">
-            <div class="card-header bg-danger text-white fw-bold">
-                ⚠️ 時間衝突課程清單（目前共 <?= count($conflicts) ?> 組衝突）
+    <!-- 學期與條件篩選工具列 -->
+    <section class="sched-toolbar" aria-label="排課篩選工具列">
+        <div class="sched-filters">
+            <div class="sched-filter-field">
+                <label for="filter-semester">學期</label>
+                <select id="filter-semester" class="sched-select">
+                    <option value="">全部學期</option>
+                    <?php foreach ($semesters as $semKey => $semLabel): ?>
+                        <option value="<?= esc($semKey, 'attr') ?>"><?= esc($semLabel) ?></option>
+                    <?php endforeach ?>
+                </select>
             </div>
-            <div class="card-body">
-                <?php if (empty($conflicts)): ?>
-                    <p class="text-success mb-0">目前所有排課皆無時間或教室衝突。</p>
-                <?php else: ?>
-                    <ul class="list-group">
-                        <?php foreach ($conflicts as $c): ?>
-                            <li class="list-group-item list-group-item-warning">
-                                <strong>[<?= esc($c['reason']) ?>]</strong>
-                                日期：<?= esc($c['course_a']['schedule_date']) ?> ｜
-                                課程 A：<u><?= esc($c['course_a']['course_name']) ?></u>（<?= esc($c['course_a']['teacher_name']) ?>，<?= substr($c['course_a']['start_time'], 0, 5) ?>-<?= substr($c['course_a']['end_time'], 0, 5) ?>）
-                                <strong>與</strong>
-                                課程 B：<u><?= esc($c['course_b']['course_name']) ?></u>（<?= esc($c['course_b']['teacher_name']) ?>，<?= substr($c['course_b']['start_time'], 0, 5) ?>-<?= substr($c['course_b']['end_time'], 0, 5) ?>）時間重疊！
-                            </li>
-                        <?php endforeach; ?>
-                    </ul>
-                <?php endif; ?>
+            <div class="sched-filter-field">
+                <label for="filter-room">教室</label>
+                <select id="filter-room" class="sched-select">
+                    <option value="">全部教室</option>
+                    <?php foreach ($roomOptions as $roomId => $label): ?>
+                        <option value="<?= (int) $roomId ?>"><?= esc($label) ?></option>
+                    <?php endforeach ?>
+                </select>
             </div>
-        </div>
-    <?php endif; ?>
-
-    <!-- 新增排課表單（管理員可指派給任意老師） -->
-    <div class="card mb-4 shadow-sm">
-        <div class="card-header bg-primary text-white">
-            <?= $isAdmin ? '新增課程並指派老師' : '登記志願排課時段' ?>
-        </div>
-        <div class="card-body">
-            <form action="<?= site_url('schedules/create') ?>" method="post" class="row g-3">
-                <?= csrf_field() ?>
-                <?php if ($isAdmin): ?>
-                    <div class="col-md-2">
-                        <label class="form-label">指派授課老師</label>
-                        <select name="teacher_id" class="form-select" required>
-                            <?php foreach ($users as $u): ?>
-                                <option value="<?= esc($u['id']) ?>"><?= esc($u['username']) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                <?php endif; ?>
-                <div class="col-md-2">
-                    <label class="form-label">課程名稱</label>
-                    <input type="text" name="course_name" class="form-control" placeholder="例如：軟體工程" required>
-                </div>
-                <div class="col-md-2">
-                    <label for="new-room" class="form-label">教室</label>
-                    <select id="new-room" name="room_id" class="form-select" required>
-                        <option value="">請選擇教室</option>
-                        <?php foreach ($roomOptions as $roomId => $label): ?>
-                            <option value="<?= (int) $roomId ?>"><?= esc($label) ?></option>
+            <div class="sched-filter-field">
+                <label for="filter-status">審核狀態</label>
+                <select id="filter-status" class="sched-select">
+                    <option value="">全部狀態</option>
+                    <option value="pending">待審核</option>
+                    <option value="approved">已核准</option>
+                    <option value="rejected">已退件</option>
+                </select>
+            </div>
+            <?php if ($isAdmin): ?>
+                <div class="sched-filter-field">
+                    <label for="filter-teacher">授課老師</label>
+                    <select id="filter-teacher" class="sched-select">
+                        <option value="">全部老師</option>
+                        <?php foreach ($users as $u): ?>
+                            <option value="<?= (int) $u['id'] ?>"><?= esc($u['username']) ?></option>
                         <?php endforeach ?>
                     </select>
                 </div>
-                <div class="col-md-2">
-                    <label class="form-label">排課日期</label>
-                    <input type="date" name="schedule_date" class="form-control" required>
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label">開始時間</label>
-                    <input type="time" name="start_time" class="form-control" required>
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label">結束時間</label>
-                    <input type="time" name="end_time" class="form-control" required>
-                </div>
-                <div class="col-12 text-end">
-                    <button type="submit" class="btn btn-primary">送出排課</button>
-                </div>
-            </form>
+            <?php endif ?>
         </div>
+        <div class="sched-toolbar-actions">
+            <button type="button" id="filter-reset" class="sched-btn sched-btn-secondary" disabled>重設篩選</button>
+        </div>
+    </section>
+
+    <!-- 狀態圖例 -->
+    <div class="sched-legend-bar" aria-label="排課狀態圖例">
+        <ul class="sched-legend">
+            <li class="sched-legend-item">
+                <span class="sched-swatch is-approved" aria-hidden="true"></span>
+                <span>已核准</span>
+                <span class="sched-legend-count">（<?= $statusCounts['approved'] ?>）</span>
+            </li>
+            <li class="sched-legend-item">
+                <span class="sched-swatch is-pending" aria-hidden="true"></span>
+                <span>待審核</span>
+                <span class="sched-legend-count">（<?= $statusCounts['pending'] ?>）</span>
+            </li>
+            <li class="sched-legend-item">
+                <span class="sched-swatch is-rejected" aria-hidden="true"></span>
+                <span>已退件</span>
+                <span class="sched-legend-count">（<?= $statusCounts['rejected'] ?>）</span>
+            </li>
+            <?php if ($isAdmin): ?>
+                <li class="sched-legend-item">
+                    <span class="sched-swatch is-conflict" aria-hidden="true"></span>
+                    <a href="#conflict-section">時間衝堂（<?= count($conflicts) ?>）</a>
+                </li>
+            <?php endif ?>
+        </ul>
+        <p id="sched-filter-summary" class="sched-summary-text">目前顯示全校 <?= count($calendarEvents) ?> 筆排課</p>
     </div>
+
+    <!-- 系統操作提示 -->
+    <?php if (session()->getFlashdata('message')): ?>
+        <div class="sched-alert is-success" role="status">
+            <span><?= esc(session()->getFlashdata('message')) ?></span>
+        </div>
+    <?php endif ?>
+    <?php if (session()->getFlashdata('error')): ?>
+        <div class="sched-alert is-error" role="alert">
+            <span><?= esc(session()->getFlashdata('error')) ?></span>
+        </div>
+    <?php endif ?>
+
+    <!-- 管理員專屬：時間衝突課程清單 -->
+    <?php if ($isAdmin): ?>
+        <section id="conflict-section" class="sched-section" aria-labelledby="conflict-heading">
+            <div class="sched-card <?= empty($conflicts) ? '' : 'is-conflict-card' ?>">
+                <div class="sched-card-header">
+                    <h2 id="conflict-heading">時間衝突課程清單（目前共 <?= count($conflicts) ?> 組衝突）</h2>
+                    <p class="sched-card-subtitle">已自動排除「已退件」課程，系統會比對同日期之教室與教師時段重疊。</p>
+                </div>
+                <div class="sched-card-body">
+                    <?php if (empty($conflicts)): ?>
+                        <p class="sched-conflict-ok" role="status">目前所有排課皆無時間或教室衝突。</p>
+                    <?php else: ?>
+                        <ul class="sched-conflict-list">
+                            <?php foreach ($conflicts as $c): ?>
+                                <li class="sched-conflict-item">
+                                    <div class="sched-conflict-detail">
+                                        <div class="sched-conflict-meta">
+                                            <span class="sched-badge is-conflict"><?= esc($c['reason']) ?></span>
+                                            <span class="sched-conflict-date">日期：<?= esc($c['course_a']['schedule_date']) ?></span>
+                                        </div>
+                                        <p class="sched-conflict-courses">
+                                            課程 A：<strong><?= esc($c['course_a']['course_name']) ?></strong>（<?= esc($c['course_a']['teacher_name'] ?? '未指派') ?>，<?= esc(substr((string) $c['course_a']['start_time'], 0, 5)) ?>–<?= esc(substr((string) $c['course_a']['end_time'], 0, 5)) ?>）
+                                            與
+                                            課程 B：<strong><?= esc($c['course_b']['course_name']) ?></strong>（<?= esc($c['course_b']['teacher_name'] ?? '未指派') ?>，<?= esc(substr((string) $c['course_b']['start_time'], 0, 5)) ?>–<?= esc(substr((string) $c['course_b']['end_time'], 0, 5)) ?>）時間重疊。
+                                        </p>
+                                    </div>
+                                    <div class="sched-conflict-actions">
+                                        <button type="button" class="sched-btn sched-btn-secondary" data-jump-row="<?= (int) $c['course_a']['id'] ?>">定位課程 A</button>
+                                        <button type="button" class="sched-btn sched-btn-secondary" data-jump-row="<?= (int) $c['course_b']['id'] ?>">定位課程 B</button>
+                                    </div>
+                                </li>
+                            <?php endforeach ?>
+                        </ul>
+                    <?php endif ?>
+                </div>
+            </div>
+        </section>
+    <?php endif ?>
 
     <!-- 週日曆檢視（管理員可直接滑鼠 Drag & Drop 拖曳修改） -->
-    <div class="card mb-4 shadow-sm">
-        <div class="card-header bg-info text-dark fw-bold">
-            📅 全校排課週日曆總覽 <?= $isAdmin ? '（管理員可直接用滑鼠拖曳課程方塊調整日期與時間）' : '（唯讀檢視）' ?>
+    <section id="calendar-section" class="sched-section" aria-labelledby="calendar-heading">
+        <div class="sched-card">
+            <div class="sched-card-header">
+                <h2 id="calendar-heading">全校排課週日曆總覽</h2>
+                <p class="sched-card-subtitle">
+                    <?= $isAdmin
+                        ? '管理員可直接拖曳課程方塊或拉動邊緣調整日期與時段，點擊課程可查看詳情。'
+                        : '唯讀週課表檢視；點擊課程方塊可查看詳細資訊並快速跳至編輯列。' ?>
+                </p>
+            </div>
+            <div class="sched-card-body">
+                <div id="calendar-feedback" class="sched-alert" hidden></div>
+
+                <div id="calendar-event-detail" class="sched-event-detail" hidden>
+                    <div class="sched-event-detail-info">
+                        <strong id="event-detail-title"></strong>
+                        <span id="event-detail-badge" class="sched-badge"></span>
+                        <span id="event-detail-meta"></span>
+                        <span id="event-detail-conflict" class="sched-badge is-conflict" hidden></span>
+                    </div>
+                    <div class="sched-event-detail-actions">
+                        <button type="button" id="event-detail-jump" class="sched-btn sched-btn-secondary" hidden>前往編輯此筆</button>
+                        <button type="button" id="event-detail-close" class="sched-btn sched-btn-link">關閉</button>
+                    </div>
+                </div>
+
+                <div class="sched-calendar-scroll" tabindex="0" aria-label="全校排課週日曆捲動區">
+                    <div id="calendar"></div>
+                </div>
+                <p class="sched-calendar-scroll-hint">提示：在窄螢幕上可於日曆區塊內左右滑動檢視完整週課表。</p>
+            </div>
         </div>
-        <div class="card-body">
-            <div id="calendar"></div>
+    </section>
+
+    <!-- 新增排課表單（管理員可指派給任意老師） -->
+    <section id="create-schedule-section" class="sched-section" aria-labelledby="create-schedule-heading">
+        <div class="sched-card">
+            <div class="sched-card-header">
+                <h2 id="create-schedule-heading"><?= $isAdmin ? '新增課程並指派老師' : '登記志願排課時段' ?></h2>
+                <p class="sched-card-subtitle">
+                    <?= $isAdmin
+                        ? '指派授課老師與教室時段，系統會自動檢查既有借用衝突。'
+                        : '送出志願排課後將進入「待審核」狀態，待管理員確認。' ?>
+                </p>
+            </div>
+            <div class="sched-card-body">
+                <form id="schedule-create-form" action="<?= esc(site_url('schedules/create'), 'attr') ?>" method="post">
+                    <?= csrf_field() ?>
+                    <div class="sched-form-grid">
+                        <?php if ($isAdmin): ?>
+                            <div class="sched-field">
+                                <label for="new-teacher">指派授課老師</label>
+                                <select id="new-teacher" name="teacher_id" class="sched-select" required>
+                                    <?php foreach ($users as $u): ?>
+                                        <option value="<?= esc($u['id'], 'attr') ?>"><?= esc($u['username']) ?></option>
+                                    <?php endforeach ?>
+                                </select>
+                            </div>
+                        <?php endif ?>
+                        <div class="sched-field">
+                            <label for="new-course-name">課程名稱</label>
+                            <input id="new-course-name" type="text" name="course_name" class="sched-input" placeholder="例如：軟體工程" maxlength="100" required>
+                        </div>
+                        <div class="sched-field">
+                            <label for="new-room">教室</label>
+                            <select id="new-room" name="room_id" class="sched-select" required>
+                                <option value="">請選擇教室</option>
+                                <?php foreach ($roomOptions as $roomId => $label): ?>
+                                    <option value="<?= (int) $roomId ?>"><?= esc($label) ?></option>
+                                <?php endforeach ?>
+                            </select>
+                        </div>
+                        <div class="sched-field">
+                            <label for="new-date">排課日期</label>
+                            <input id="new-date" type="date" name="schedule_date" class="sched-input" required>
+                        </div>
+                        <div class="sched-field">
+                            <label for="new-start-time">開始時間</label>
+                            <input id="new-start-time" type="time" name="start_time" class="sched-input" required>
+                        </div>
+                        <div class="sched-field">
+                            <label for="new-end-time">結束時間</label>
+                            <input id="new-end-time" type="time" name="end_time" class="sched-input" aria-describedby="create-time-error" required>
+                            <p id="create-time-error" class="sched-field-error" role="alert" hidden></p>
+                        </div>
+                    </div>
+                    <div class="sched-form-footer">
+                        <p class="sched-form-hint">
+                            <?= $isAdmin
+                                ? '管理員新增之排課將直接設為「已核准」；若教室同時段已有借用紀錄，系統將攔截並提示。'
+                                : '若教室於所選時段已有空間借用紀錄，請先調整時間或更換教室。' ?>
+                        </p>
+                        <button type="submit" class="sched-btn sched-btn-primary">送出排課</button>
+                    </div>
+                </form>
+            </div>
         </div>
-    </div>
+    </section>
 
     <!-- 課程清單表格 -->
-    <div class="card shadow-sm">
-        <div class="card-header bg-dark text-white">
-            <?= $isAdmin ? '全校所有課程清單（管理員可指派與調整）' : '我的課程清單（僅能調整自己的課程）' ?>
-        </div>
-        <div class="card-body table-responsive">
-            <table class="table table-bordered align-middle">
-                <thead class="table-secondary">
-                    <tr>
-                        <?php if ($isAdmin): ?><th>授課老師</th><?php endif; ?>
-                        <th>課程名稱</th>
-                        <th>教室</th>
-                        <th>日期</th>
-                        <th>開始時間</th>
-                        <th>結束時間</th>
-                        <th>狀態</th>
-                        <th>操作</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php if (empty($schedules)): ?>
-                        <tr><td colspan="<?= $isAdmin ? 8 : 7 ?>" class="text-center text-muted">目前尚無排課資料</td></tr>
-                    <?php else: ?>
+    <section id="schedule-list-section" class="sched-section" aria-labelledby="schedule-list-heading">
+        <div class="sched-card">
+            <div class="sched-card-header">
+                <h2 id="schedule-list-heading">
+                    <?= $isAdmin ? '全校所有課程清單' : '我的課程清單' ?>
+                </h2>
+                <p class="sched-card-subtitle">
+                    <?= $isAdmin
+                        ? '可直接於列表中調整老師、教室、時段與審核狀態，修改後點選「儲存」。'
+                        : '僅顯示並可調整您本人的排課申請；修改內容後將重新送出審核。' ?>
+                </p>
+            </div>
+            <div class="sched-card-body">
+                <?php if (empty($schedules)): ?>
+                    <p class="sched-empty">目前尚無排課資料，請從上方表單登記第一筆排課。</p>
+                <?php else: ?>
+                    <p class="sched-list-caption">
+                        <?= $isAdmin ? '全校排課紀錄' : '我的排課紀錄' ?>（目前顯示 <span id="schedule-visible-count"><?= count($schedules) ?></span> / <?= count($schedules) ?> 筆）
+                    </p>
+                    <ul class="sched-list">
                         <?php foreach ($schedules as $row): ?>
-                            <?php $editForm = 'schedule-edit-' . (int) $row['id']; ?>
-                            <tr>
+                            <?php
+                            $rowId = (int) $row['id'];
+                            $editForm = 'schedule-edit-' . $rowId;
+                            $rowStatus = isset($statusMeta[$row['status'] ?? '']) ? $row['status'] : 'pending';
+                            $rowSem = $toSemester($row['schedule_date'] ?? null);
+                            $rowConflicts = $conflictReasonsById[$rowId] ?? [];
+                            $hasConflict = $rowConflicts !== [];
+                            $rowClass = $hasConflict ? 'is-conflict' : ($rowStatus === 'pending' ? 'is-pending' : '');
+                            ?>
+                            <li id="schedule-row-<?= $rowId ?>"
+                                class="sched-list-item <?= $rowClass ?>"
+                                data-schedule-row
+                                data-semester="<?= esc($rowSem['key'], 'attr') ?>"
+                                data-room-id="<?= (int) ($row['room_id'] ?? 0) ?>"
+                                data-status="<?= esc($rowStatus, 'attr') ?>"
+                                data-teacher-id="<?= (int) ($row['teacher_id'] ?? 0) ?>">
+                                <div class="sched-item-top">
+                                    <div class="sched-item-status">
+                                        <span class="sched-item-title"><?= esc($row['course_name']) ?></span>
+                                        <span class="sched-badge <?= $statusMeta[$rowStatus]['class'] ?>">
+                                            <?= esc($statusMeta[$rowStatus]['label']) ?>
+                                        </span>
+                                        <?php if ($hasConflict): ?>
+                                            <span class="sched-badge is-conflict">時間衝堂</span>
+                                            <p class="sched-row-note"><?= esc(implode('、', $rowConflicts)) ?></p>
+                                        <?php endif ?>
+                                    </div>
+                                    <div class="sched-row-actions">
+                                        <form id="<?= $editForm ?>" action="<?= esc(site_url('schedules/update/' . $rowId), 'attr') ?>" method="post">
+                                            <?= csrf_field() ?>
+                                            <button type="submit" class="sched-btn sched-btn-primary">儲存</button>
+                                        </form>
+                                        <form action="<?= esc(site_url('schedules/delete/' . $rowId), 'attr') ?>" method="post" onsubmit="return confirm('確定要刪除此排課嗎？');">
+                                            <?= csrf_field() ?>
+                                            <button type="submit" class="sched-btn sched-btn-danger">刪除</button>
+                                        </form>
+                                    </div>
+                                </div>
+                                <div class="sched-item-fields">
                                     <?php if ($isAdmin): ?>
-                                        <td>
-                                            <select name="teacher_id" form="<?= $editForm ?>" class="form-select form-select-sm" aria-label="授課老師">
+                                        <div class="sched-item-field">
+                                            <label for="row-teacher-<?= $rowId ?>">授課老師</label>
+                                            <select id="row-teacher-<?= $rowId ?>" name="teacher_id" form="<?= $editForm ?>" class="sched-select">
                                                 <?php foreach ($users as $u): ?>
-                                                    <option value="<?= esc($u['id']) ?>" <?= $u['id'] == $row['teacher_id'] ? 'selected' : '' ?>>
+                                                    <option value="<?= esc($u['id'], 'attr') ?>" <?= (int) $u['id'] === (int) $row['teacher_id'] ? 'selected' : '' ?>>
                                                         <?= esc($u['username']) ?>
                                                     </option>
-                                                <?php endforeach; ?>
+                                                <?php endforeach ?>
                                             </select>
-                                        </td>
-                                    <?php endif; ?>
-                                    <td><input name="course_name" form="<?= $editForm ?>" value="<?= esc($row['course_name'], 'attr') ?>" class="form-control form-control-sm" aria-label="課程名稱" required></td>
-                                    <td>
-                                        <select name="room_id" form="<?= $editForm ?>" class="form-select form-select-sm" aria-label="教室" required>
+                                        </div>
+                                    <?php endif ?>
+                                    <div class="sched-item-field">
+                                        <label for="row-course-<?= $rowId ?>">課程名稱</label>
+                                        <input id="row-course-<?= $rowId ?>" type="text" name="course_name" form="<?= $editForm ?>" value="<?= esc($row['course_name'], 'attr') ?>" class="sched-input" maxlength="100" required>
+                                    </div>
+                                    <div class="sched-item-field">
+                                        <label for="row-room-<?= $rowId ?>">教室</label>
+                                        <select id="row-room-<?= $rowId ?>" name="room_id" form="<?= $editForm ?>" class="sched-select" required>
                                             <?php if (! isset($roomOptions[$row['room_id']])): ?>
                                                 <option value="">請選擇教室</option>
                                             <?php endif ?>
@@ -163,122 +441,39 @@
                                                 <option value="<?= (int) $roomId ?>" <?= (int) $row['room_id'] === $roomId ? 'selected' : '' ?>><?= esc($label) ?></option>
                                             <?php endforeach ?>
                                         </select>
-                                    </td>
-                                    <td><input type="date" name="schedule_date" form="<?= $editForm ?>" value="<?= esc($row['schedule_date']) ?>" aria-label="日期" class="form-control form-control-sm" required></td>
-                                    <td><input type="time" name="start_time" form="<?= $editForm ?>" value="<?= esc($row['start_time']) ?>" aria-label="開始時間" class="form-control form-control-sm" required></td>
-                                    <td><input type="time" name="end_time" form="<?= $editForm ?>" value="<?= esc($row['end_time']) ?>" aria-label="結束時間" class="form-control form-control-sm" required></td>
-                                    <td>
-                                        <?php if ($isAdmin): ?>
-                                            <select name="status" form="<?= $editForm ?>" class="form-select form-select-sm" aria-label="排課狀態">
-                                                <option value="pending" <?= $row['status'] === 'pending' ? 'selected' : '' ?>>pending</option>
-                                                <option value="approved" <?= $row['status'] === 'approved' ? 'selected' : '' ?>>approved</option>
-                                                <option value="rejected" <?= $row['status'] === 'rejected' ? 'selected' : '' ?>>rejected</option>
+                                    </div>
+                                    <div class="sched-item-field">
+                                        <label for="row-date-<?= $rowId ?>">日期</label>
+                                        <input id="row-date-<?= $rowId ?>" type="date" name="schedule_date" form="<?= $editForm ?>" value="<?= esc($row['schedule_date'], 'attr') ?>" class="sched-input" required>
+                                    </div>
+                                    <div class="sched-item-field">
+                                        <label for="row-start-<?= $rowId ?>">開始時間</label>
+                                        <input id="row-start-<?= $rowId ?>" type="time" name="start_time" form="<?= $editForm ?>" value="<?= esc($row['start_time'], 'attr') ?>" class="sched-input" required>
+                                    </div>
+                                    <div class="sched-item-field">
+                                        <label for="row-end-<?= $rowId ?>">結束時間</label>
+                                        <input id="row-end-<?= $rowId ?>" type="time" name="end_time" form="<?= $editForm ?>" value="<?= esc($row['end_time'], 'attr') ?>" class="sched-input" required>
+                                    </div>
+                                    <?php if ($isAdmin): ?>
+                                        <div class="sched-item-field">
+                                            <label for="row-status-<?= $rowId ?>">審核狀態</label>
+                                            <select id="row-status-<?= $rowId ?>" name="status" form="<?= $editForm ?>" class="sched-select">
+                                                <option value="pending" <?= $rowStatus === 'pending' ? 'selected' : '' ?>>待審核</option>
+                                                <option value="approved" <?= $rowStatus === 'approved' ? 'selected' : '' ?>>已核准</option>
+                                                <option value="rejected" <?= $rowStatus === 'rejected' ? 'selected' : '' ?>>已退件</option>
                                             </select>
-                                        <?php else: ?>
-                                            <?php
-                                            $badgeClass = $row['status'] === 'approved' ? 'bg-success' : ($row['status'] === 'rejected' ? 'bg-secondary' : 'bg-primary');
-                                            $statusLabel = $row['status'] === 'approved' ? '已核准' : ($row['status'] === 'rejected' ? '已退件' : '審核中');
-                                            ?>
-                                            <span class="badge <?= $badgeClass ?>"><?= $statusLabel ?></span>
-                                        <?php endif; ?>
-                                    </td>
-                                    <td class="d-flex gap-1">
-                                        <form id="<?= $editForm ?>" action="<?= site_url('schedules/update/' . $row['id']) ?>" method="post">
-                                            <?= csrf_field() ?>
-                                            <button type="submit" class="btn btn-success btn-sm">儲存</button>
-                                        </form>
-                                        <form action="<?= site_url('schedules/delete/' . $row['id']) ?>" method="post" onsubmit="return confirm('確定要刪除此排課嗎？');">
-                                            <?= csrf_field() ?>
-                                            <button type="submit" class="btn btn-danger btn-sm">刪除</button>
-                                        </form>
-                                    </td>
-                            </tr>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
-                </tbody>
-            </table>
+                                        </div>
+                                    <?php endif ?>
+                                </div>
+                            </li>
+                        <?php endforeach ?>
+                    </ul>
+                    <p id="schedule-filter-empty" class="sched-empty" hidden>沒有符合目前篩選條件的排課資料，可點選上方「重設篩選」檢視全部。</p>
+                <?php endif ?>
+            </div>
         </div>
-    </div>
+    </section>
 </div>
 
-<script>
-document.addEventListener('DOMContentLoaded', function() {
-    let csrfName = '<?= csrf_token() ?>';
-    let csrfHash = '<?= csrf_hash() ?>';
-    const isAdmin = <?= $isAdmin ? 'true' : 'false' ?>;
-
-    // 將資料庫所有排課轉換為 FullCalendar 事件格式
-    const eventsData = [
-        <?php foreach ($allSchedules as $item): ?>
-            <?php if (! empty($item['schedule_date'])): ?>
-            {
-                id: '<?= $item['id'] ?>',
-                title: '<?= esc($item['course_name'], 'js') ?> (<?= esc($item['teacher_name'] ?? '未指派', 'js') ?> / <?= esc($roomOptions[$item['room_id']] ?? '未指定教室', 'js') ?>)',
-                start: '<?= esc($item['schedule_date']) ?>T<?= esc($item['start_time']) ?>',
-                end: '<?= esc($item['schedule_date']) ?>T<?= esc($item['end_time']) ?>',
-                backgroundColor: '<?= $item['status'] === 'approved' ? '#198754' : ($item['status'] === 'rejected' ? '#6c757d' : '#0d6efd') ?>'
-            },
-            <?php endif; ?>
-        <?php endforeach; ?>
-    ];
-
-    const calendarEl = document.getElementById('calendar');
-    const calendar = new FullCalendar.Calendar(calendarEl, {
-        initialView: 'timeGridWeek',
-        locale: 'zh-tw',
-        slotMinTime: '08:00:00',
-        slotMaxTime: '22:00:00',
-        allDaySlot: false,
-        editable: isAdmin, // 只有管理員可以拖曳修改
-        events: eventsData,
-        eventDrop: function(info) {
-            updateEventTime(info);
-        },
-        eventResize: function(info) {
-            updateEventTime(info);
-        }
-    });
-    calendar.render();
-
-    function updateEventTime(info) {
-        const startObj = info.event.start;
-        const endObj = info.event.end || new Date(startObj.getTime() + 60 * 60 * 1000);
-
-        const pad = (n) => String(n).padStart(2, '0');
-        const dateStr = `${startObj.getFullYear()}-${pad(startObj.getMonth() + 1)}-${pad(startObj.getDate())}`;
-        const startStr = `${pad(startObj.getHours())}:${pad(startObj.getMinutes())}:00`;
-        const endStr = `${pad(endObj.getHours())}:${pad(endObj.getMinutes())}:00`;
-
-        fetch('<?= site_url('schedules/drag-update') ?>', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-Requested-With': 'XMLHttpRequest',
-                'X-CSRF-TOKEN': csrfHash
-            },
-            body: JSON.stringify({
-                id: info.event.id,
-                schedule_date: dateStr,
-                start_time: startStr,
-                end_time: endStr
-            })
-        })
-        .then(res => res.json())
-        .then(data => {
-            if (data.csrf_hash) csrfHash = data.csrf_hash;
-            if (data.status === 'success') {
-                location.reload(); // 重新整理以同步更新清單表格與衝堂偵測狀態
-            } else {
-                alert('更新失敗：' + (data.message || '權限不足'));
-                info.revert();
-            }
-        })
-        .catch(() => {
-            alert('連線錯誤，無法儲存拖曳結果');
-            info.revert();
-        });
-    }
-});
-</script>
-
+<script type="application/json" id="scheduling-data"><?= json_encode($schedulingConfig, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
 <?= $this->endSection() ?>
