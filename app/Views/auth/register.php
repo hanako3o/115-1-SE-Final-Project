@@ -2,6 +2,7 @@
 <?= $this->section('title') ?>申請一般帳號<?= $this->endSection() ?>
 <?= $this->section('head') ?>
     <script defer src="<?= esc(base_url('js/auth-slideshow.js'), 'attr') ?>"></script>
+    <script defer src="<?= esc(base_url('js/password-visibility.js'), 'attr') ?>"></script>
 <?= $this->endSection() ?>
 <?= $this->section('content') ?>
     <section class="login-panel">
@@ -20,12 +21,16 @@
                 <label class="login-field">電子郵件
                     <input type="email" name="email" value="<?= old('email', '', 'attr') ?>" autocomplete="email" required>
                 </label>
-                <label class="login-field">密碼
-                    <input type="password" name="password" autocomplete="new-password" required>
-                </label>
-                <label class="login-field">確認密碼
-                    <input type="password" name="password_confirm" autocomplete="new-password" required>
-                </label>
+                <?= view('auth/password_field', [
+                    'field' => 'password',
+                    'label' => '密碼',
+                    'autocomplete' => 'new-password',
+                ], ['saveData' => false]) ?>
+                <?= view('auth/password_field', [
+                    'field' => 'password_confirm',
+                    'label' => '確認密碼',
+                    'autocomplete' => 'new-password',
+                ], ['saveData' => false]) ?>
                 <button type="submit" class="action-button">送出申請</button>
             </form>
             <a href="<?= esc(url_to('login'), 'attr') ?>">返回會員登入</a>

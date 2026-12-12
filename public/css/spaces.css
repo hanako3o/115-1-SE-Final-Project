@@ -614,6 +614,51 @@ body:has(.floor-map-dialog[open]) { overflow: hidden; }
     background: white;
     font: inherit;
 }
+.password-entry { position: relative; }
+.password-entry:has(.password-toggle:not([hidden])) input { padding-inline-end: 3.25rem; }
+.password-toggle {
+    position: absolute;
+    top: 50%;
+    inset-inline-end: .25rem;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: .35rem;
+    color: var(--navy);
+    background: transparent;
+    cursor: pointer;
+}
+.password-toggle[hidden] { display: none; }
+.password-toggle:hover { background: var(--surface); }
+.password-toggle:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
+.password-eye {
+    display: grid;
+    place-items: center;
+    width: .9rem;
+    height: .9rem;
+    border: 1.5px solid currentColor;
+    border-radius: 72% 15%;
+    transform: rotate(45deg);
+}
+.password-eye::before {
+    content: "";
+    width: .3rem;
+    height: .3rem;
+    border-radius: 50%;
+    background: currentColor;
+}
+.password-toggle[aria-pressed="false"]::after {
+    content: "";
+    position: absolute;
+    width: 1.3rem;
+    height: 2px;
+    background: currentColor;
+    transform: rotate(-45deg);
+}
 .login-content button { justify-content: center; }
 .account-notice { padding: .8rem 1rem; border-left: 3px solid #237253; background: #edf7f2; }
 .member-services {
