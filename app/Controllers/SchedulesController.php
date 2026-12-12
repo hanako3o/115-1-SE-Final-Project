@@ -24,7 +24,7 @@ class SchedulesController extends BaseController
 
         $isAdmin = auth()->user()->inGroup('admin');
         $db = \Config\Database::connect();
-        $roomOptions = (new RoomDirectory($db))->options();
+        $roomOptions = $this->cleanRoomOptions($db);
 
         // 僅撈取具備 teacher 或 admin 權限且非停用狀態的使用者作為可指派老師
         $users = $this->eligibleTeachers($db);
@@ -101,7 +101,7 @@ class SchedulesController extends BaseController
         if ($isAdmin && $this->request->getPost('teacher_id')) {
             $requestedTeacherId = TimeSlot::positiveInt($this->request->getPost('teacher_id'));
             if (! $this->isValidTeacherId($requestedTeacherId)) {
-                return redirect()->route('schedules')->with('error', '所選授課老師無效或不具備教師權限。');
+                return redirect()->route('schedules')->withInput()->with('error', '所選授課老師無效或不具備教師權限。');
             }
             $teacherId = $requestedTeacherId;
         }
@@ -109,14 +109,14 @@ class SchedulesController extends BaseController
         $fields = $this->request->getPost(['room_id', 'course_name', 'schedule_date', 'start_time', 'end_time']);
         $data = $this->scheduleData($fields);
         if (is_string($data)) {
-            return redirect()->route('schedules')->with('error', $data);
+            return redirect()->route('schedules')->withInput()->with('error', $data);
         }
 
         if (! $this->scheduleModel->insert($data + [
             'teacher_id' => $teacherId,
             'status'     => $isAdmin ? 'approved' : 'pending',
         ], false)) {
-            return redirect()->route('schedules')->with('error', '排課儲存失敗。');
+            return redirect()->route('schedules')->withInput()->with('error', '排課儲存失敗。');
         }
 
         return redirect()->route('schedules')->with('message', '排課資料已新增！');
@@ -215,6 +215,23 @@ class SchedulesController extends BaseController
         ]);
     }
 
+    private function cleanRoomOptions($db = null): array
+    {
+        $details = (new RoomDirectory($db))->details();
+        $options = [];
+        foreach ($details as $id => $room) {
+            $code = trim((string) ($room['code'] ?? ''));
+            $name = trim((string) ($room['name'] ?? ''));
+            if ($code !== '' && $name !== '' && ! str_contains($name, $code)) {
+                $options[(int) $id] = $code . ' ' . $name;
+            } else {
+                $options[(int) $id] = $name !== '' ? $name : ($code !== '' ? $code : "教室 #{$id}");
+            }
+        }
+
+        return $options;
+    }
+
     private function eligibleTeachers($db = null): array
     {
         $db ??= \Config\Database::connect();
@@ -224,6 +241,8 @@ class SchedulesController extends BaseController
             ->select('users.id, users.username')
             ->join('auth_groups_users', 'auth_groups_users.user_id = users.id', 'inner')
             ->whereIn('auth_groups_users.group', ['teacher', 'admin'])
+            ->where('users.status', 'approved')
+            ->where('users.active', 1)
             ->orderBy('users.id', 'ASC')
             ->get()
             ->getResultArray();
@@ -254,11 +273,16 @@ class SchedulesController extends BaseController
         $end = $fields['end_time'] ?? null;
         $name = is_string($fields['course_name'] ?? null) ? trim($fields['course_name']) : '';
         $timePattern = '/\A(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?\z/';
+        $normalizedStart = TimeSlot::normalize($start);
+        $normalizedEnd = TimeSlot::normalize($end);
         if ($name === '' || mb_strlen($name) > 100 || ! TimeSlot::isValidDate($date)
             || ! is_string($start) || ! is_string($end)
             || ! preg_match($timePattern, $start) || ! preg_match($timePattern, $end)
-            || TimeSlot::normalize($start) >= TimeSlot::normalize($end)) {
+            || $normalizedStart >= $normalizedEnd) {
             return '請輸入有效的課程名稱、日期和起訖時間。';
+        }
+        if ($normalizedStart < '08:00:00' || $normalizedEnd > '22:00:00') {
+            return '排課時段需介於 08:00 至 22:00 之間。';
         }
         if ((new ReservationAvailability())->conflictingReservations($roomId, $date, $start, $end) !== []) {
             return '這間教室在所選時段已有借用紀錄，請調整時間或教室。';
@@ -269,8 +293,8 @@ class SchedulesController extends BaseController
             'course_name'   => $name,
             'schedule_date' => $date,
             'day_of_week'   => (int) date('N', strtotime($date)),
-            'start_time'    => TimeSlot::normalize($start),
-            'end_time'      => TimeSlot::normalize($end),
+            'start_time'    => $normalizedStart,
+            'end_time'      => $normalizedEnd,
         ];
     }
 }

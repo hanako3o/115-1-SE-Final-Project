@@ -1,0 +1,287 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Libraries\Reservations\ReservationService;
+use App\Libraries\Reservations\TimeSlot;
+use App\Models\ScheduleModel;
+use CodeIgniter\Shield\Entities\User;
+use CodeIgniter\Shield\Test\AuthenticationTesting;
+use CodeIgniter\Test\CIUnitTestCase;
+use CodeIgniter\Test\DatabaseTestTrait;
+use CodeIgniter\Test\FeatureTestTrait;
+
+/**
+ * 模組三：志願排課權限、操作流程、衝堂偵測與共用頁首/繁體中文介面驗證。
+ *
+ * @internal
+ */
+final class SchedulingTest extends CIUnitTestCase
+{
+    use AuthenticationTesting;
+    use DatabaseTestTrait;
+    use FeatureTestTrait;
+
+    protected $migrate     = true;
+    protected $migrateOnce = false;
+    protected $refresh     = true;
+    protected $namespace   = null;
+
+    private User $member;
+    private User $teacherA;
+    private User $teacherB;
+    private User $admin;
+    private string $date;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->db->table('rooms')->insertBatch([
+            ['code' => '112', 'name' => '112 階梯教室', 'floor' => '1F', 'description' => '示範教室 A'],
+            ['code' => '213', 'name' => '213 研討室', 'floor' => '2F', 'description' => '示範教室 B'],
+        ]);
+
+        $this->member   = $this->makeUser('member_c', 'member');
+        $this->teacherA = $this->makeUser('teacher_a', 'teacher');
+        $this->teacherB = $this->makeUser('teacher_b', 'teacher');
+        $this->admin    = $this->makeUser('admin_c', 'admin');
+        $this->date     = TimeSlot::now()->addDays(10)->toDateString();
+    }
+
+    protected function tearDown(): void
+    {
+        auth('session')->getAuthenticator()->logout();
+        parent::tearDown();
+    }
+
+    private function makeUser(string $name, string $group): User
+    {
+        $users = auth()->getProvider();
+        $user  = new User([
+            'username' => $name,
+            'email'    => $name . '@example.test',
+            'password' => 'Secret-' . $name . '-123',
+        ]);
+        $users->save($user);
+        $id = (int) $users->getInsertID();
+        $users->update($id, ['status' => 'approved', 'active' => 1]);
+        $user = $users->findById($id);
+        $user->syncGroups($group);
+
+        return $user;
+    }
+
+    private function postForm(string $path, array $data = [])
+    {
+        array_walk_recursive($data, static function (&$value): void {
+            $value = (string) $value;
+        });
+
+        return $this->call('POST', $path, $data + [csrf_token() => csrf_hash()]);
+    }
+
+    public function testGuestIsRedirectedToLogin(): void
+    {
+        $this->get('scheduling')->assertRedirectTo(site_url('login'));
+    }
+
+    public function testMemberCannotAccessScheduling(): void
+    {
+        $result = $this->actingAs($this->member)->get('scheduling');
+
+        $result->assertRedirect();
+        $this->assertNotSame(200, $result->response()->getStatusCode());
+    }
+
+    public function testTeacherSeesUnifiedHeaderAndTraditionalChineseUi(): void
+    {
+        $result = $this->actingAs($this->teacherA)->get('scheduling');
+
+        $result->assertOK();
+        $result->assertSee('NCNU 管院空間首頁');
+        $result->assertSee('css/spaces.css');
+        $result->assertSee('css/scheduling.css');
+        $result->assertSee('志願排課');
+        $result->assertSee('教師模式');
+        $result->assertSee('已核准');
+        $result->assertSee('待審核');
+        $result->assertSee('已退件');
+        $result->assertDontSee('時間衝突課程清單');
+        $result->assertDontSee('指派授課老師');
+        $result->assertDontSee('bootstrap');
+    }
+
+    public function testTeacherCanCreateUpdateAndDeleteOwnScheduleButNotOthers(): void
+    {
+        $create = $this->actingAs($this->teacherA)->postForm('schedules/create', [
+            'course_name'   => '軟體工程導論',
+            'room_id'       => 1,
+            'schedule_date' => $this->date,
+            'start_time'    => '09:00',
+            'end_time'      => '11:00',
+        ]);
+        $create->assertRedirectTo(url_to('schedules'));
+
+        $model = new ScheduleModel();
+        $row   = $model->where('course_name', '軟體工程導論')->first();
+        $this->assertNotNull($row);
+        $this->assertSame('pending', $row['status']);
+        $this->assertSame((int) $this->teacherA->id, (int) $row['teacher_id']);
+
+        // 管理員先核准後，教師再次修改必須回到 pending
+        $model->update($row['id'], ['status' => 'approved']);
+        $update = $this->actingAs($this->teacherA)->postForm('schedules/update/' . $row['id'], [
+            'course_name'   => '軟體工程實務',
+            'room_id'       => 2,
+            'schedule_date' => $this->date,
+            'start_time'    => '10:00',
+            'end_time'      => '12:00',
+        ]);
+        $update->assertRedirectTo(url_to('schedules'));
+
+        $updated = $model->find($row['id']);
+        $this->assertSame('軟體工程實務', $updated['course_name']);
+        $this->assertSame('pending', $updated['status']);
+
+        // 另一位老師無法修改或刪除
+        $this->actingAs($this->teacherB)->postForm('schedules/update/' . $row['id'], [
+            'course_name'   => '惡意竄改',
+            'room_id'       => 1,
+            'schedule_date' => $this->date,
+            'start_time'    => '13:00',
+            'end_time'      => '15:00',
+        ])->assertRedirectTo(url_to('schedules'));
+        $this->assertSame('軟體工程實務', $model->find($row['id'])['course_name']);
+
+        // 本人可刪除
+        $this->actingAs($this->teacherA)->postForm('schedules/delete/' . $row['id'])
+            ->assertRedirectTo(url_to('schedules'));
+        $this->assertNull($model->find($row['id']));
+    }
+
+    public function testAdminSeesConflictsAndCanAssignApproveAndDragUpdate(): void
+    {
+        $model = new ScheduleModel();
+        $idA = (int) $model->insert([
+            'teacher_id'    => (int) $this->teacherA->id,
+            'room_id'       => 1,
+            'course_name'   => '資料庫系統',
+            'schedule_date' => $this->date,
+            'day_of_week'   => (int) date('N', strtotime($this->date)),
+            'start_time'    => '09:00:00',
+            'end_time'      => '11:00:00',
+            'status'        => 'pending',
+        ], true);
+        $model->insert([
+            'teacher_id'    => (int) $this->teacherB->id,
+            'room_id'       => 1,
+            'course_name'   => '作業系統',
+            'schedule_date' => $this->date,
+            'day_of_week'   => (int) date('N', strtotime($this->date)),
+            'start_time'    => '10:00:00',
+            'end_time'      => '12:00:00',
+            'status'        => 'approved',
+        ], false);
+
+        $page = $this->actingAs($this->admin)->get('scheduling');
+        $page->assertOK();
+        $page->assertSee('管理員模式');
+        $page->assertSee('時間衝突課程清單（目前共 1 組衝突）');
+        $page->assertSee('資料庫系統');
+        $page->assertSee('作業系統');
+        $page->assertSee('定位課程 A');
+
+        // 管理員核准課程 A 並改老師
+        $this->actingAs($this->admin)->postForm('schedules/update/' . $idA, [
+            'teacher_id'    => $this->teacherB->id,
+            'course_name'   => '資料庫系統',
+            'room_id'       => 2,
+            'schedule_date' => $this->date,
+            'start_time'    => '13:00',
+            'end_time'      => '15:00',
+            'status'        => 'approved',
+        ])->assertRedirectTo(url_to('schedules'));
+
+        $after = $model->find($idA);
+        $this->assertSame('approved', $after['status']);
+        $this->assertSame((int) $this->teacherB->id, (int) $after['teacher_id']);
+
+        // 管理員透過 drag-update API 拖曳修改時段
+        $drag = $this->actingAs($this->admin)
+            ->withHeaders([
+                'X-Requested-With' => 'XMLHttpRequest',
+                'X-CSRF-TOKEN'     => csrf_hash(),
+            ])
+            ->withBodyFormat('json')
+            ->post('schedules/drag-update', [
+                'id'            => $idA,
+                'schedule_date' => $this->date,
+                'start_time'    => '14:00:00',
+                'end_time'      => '16:00:00',
+            ]);
+
+        $drag->assertOK();
+        $json = json_decode($drag->getJSON(), true);
+        $this->assertSame('success', $json['status'] ?? null);
+        $this->assertSame('14:00:00', $model->find($idA)['start_time']);
+    }
+
+    public function testScheduleCreationIsBlockedByConflictingReservation(): void
+    {
+        (new ReservationService())->create((int) $this->member->id, [
+            'room_id'    => 1,
+            'date'       => $this->date,
+            'start_hour' => 14,
+            'end_hour'   => 16,
+            'purpose'    => '社團會議',
+            'items'      => [],
+        ], '127.0.0.1');
+
+        $this->actingAs($this->teacherA)->postForm('schedules/create', [
+            'course_name'   => '衝突課程測試',
+            'room_id'       => 1,
+            'schedule_date' => $this->date,
+            'start_time'    => '15:00',
+            'end_time'      => '17:00',
+        ])->assertRedirectTo(url_to('schedules'));
+
+        $this->assertNull((new ScheduleModel())->where('course_name', '衝突課程測試')->first());
+    }
+
+    public function testRejectedTeacherCannotBeAssignedAndOutOfHoursIsBlocked(): void
+    {
+        $rejectedTeacher = $this->makeUser('rejectedteacher', 'teacher');
+        auth()->getProvider()->update($rejectedTeacher->id, ['status' => 'rejected']);
+
+        // 頁面不應列出未核准老師，且教室名稱不應重複房號
+        $page = $this->actingAs($this->admin)->get('scheduling');
+        $page->assertOK();
+        $page->assertDontSee('rejectedteacher');
+        $page->assertSee('112 階梯教室');
+        $page->assertDontSee('112 112 階梯教室');
+
+        // 嘗試強行指派已退件老師應被擋下
+        $this->actingAs($this->admin)->postForm('schedules/create', [
+            'teacher_id'    => $rejectedTeacher->id,
+            'course_name'   => '無效老師課程',
+            'room_id'       => 1,
+            'schedule_date' => $this->date,
+            'start_time'    => '09:00',
+            'end_time'      => '11:00',
+        ])->assertRedirectTo(url_to('schedules'));
+        $this->assertNull((new ScheduleModel())->where('course_name', '無效老師課程')->first());
+
+        // 超出 08:00-22:00 開放時段應被擋下並保留輸入
+        $outOfHours = $this->actingAs($this->teacherA)->postForm('schedules/create', [
+            'course_name'   => '深夜課程測試',
+            'room_id'       => 1,
+            'schedule_date' => $this->date,
+            'start_time'    => '06:00',
+            'end_time'      => '07:30',
+        ]);
+        $outOfHours->assertRedirectTo(url_to('schedules'));
+        $outOfHours->assertSessionHas('error', '排課時段需介於 08:00 至 22:00 之間。');
+        $this->assertNull((new ScheduleModel())->where('course_name', '深夜課程測試')->first());
+    }
+}
