@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Libraries\Reservations\ReservationService;
+use App\Libraries\Reservations\ScheduleDirectory;
 use App\Libraries\Reservations\TimeSlot;
 use App\Models\ScheduleModel;
 use CodeIgniter\Shield\Entities\User;
@@ -283,5 +284,90 @@ final class SchedulingTest extends CIUnitTestCase
         $outOfHours->assertRedirectTo(url_to('schedules'));
         $outOfHours->assertSessionHas('error', '排課時段需介於 08:00 至 22:20 之間。');
         $this->assertNull((new ScheduleModel())->where('course_name', '深夜課程測試')->first());
+    }
+
+    public function testWeeklyRecurringScheduleWorksAcrossWeeksDragUpdateAndReservations(): void
+    {
+        // 教師建立「每週五 09:00-12:00」每週固定課程
+        $this->actingAs($this->teacherA)->postForm('schedules/create', [
+            'course_name'   => '每週軟體工程',
+            'room_id'       => 1,
+            'schedule_type' => 'weekly',
+            'day_of_week'   => 5,
+            'start_time'    => '09:00',
+            'end_time'      => '12:00',
+        ])->assertRedirectTo(url_to('schedules'));
+
+        $model = new ScheduleModel();
+        $row   = $model->where('course_name', '每週軟體工程')->first();
+        $this->assertNotNull($row);
+        $this->assertNull($row['schedule_date']);
+        $this->assertSame(5, (int) $row['day_of_week']);
+        $this->assertSame('pending', $row['status']);
+
+        // 驗證模組二 ScheduleDirectory 在未來任一個星期五都能偵測到這門每週課
+        $nextFriday = date('Y-m-d', strtotime('next friday', strtotime('+14 days')));
+        $hits = (new ScheduleDirectory($this->db))->overlapping(1, $nextFriday, '09:10', '11:00');
+        $this->assertCount(1, $hits);
+        $this->assertSame('每週軟體工程', $hits[0]['course_name']);
+
+        // 在同一天（下下個週五）新增單次課程，管理員應看到交叉衝堂提示
+        $model->insert([
+            'teacher_id'    => (int) $this->teacherB->id,
+            'room_id'       => 1,
+            'course_name'   => '週五單次演講',
+            'schedule_date' => $nextFriday,
+            'day_of_week'   => 5,
+            'start_time'    => '10:00:00',
+            'end_time'      => '11:30:00',
+            'status'        => 'approved',
+        ], false);
+
+        $adminPage = $this->actingAs($this->admin)->get('scheduling');
+        $adminPage->assertOK();
+        $adminPage->assertSee('時間衝突課程清單（目前共 1 組衝突）');
+        $adminPage->assertSee('每週五');
+
+        // 管理員拖曳每週課程至每週三 14:00-16:00，應保持 schedule_date 為 null 並更新 day_of_week=3
+        $drag = $this->actingAs($this->admin)
+            ->withHeaders([
+                'X-Requested-With' => 'XMLHttpRequest',
+                'X-CSRF-TOKEN'     => csrf_hash(),
+            ])
+            ->withBodyFormat('json')
+            ->post('schedules/drag-update', [
+                'id'            => $row['id'],
+                'schedule_date' => null,
+                'day_of_week'   => 3,
+                'start_time'    => '14:00:00',
+                'end_time'      => '16:00:00',
+            ]);
+        $drag->assertOK();
+        $after = $model->find($row['id']);
+        $this->assertNull($after['schedule_date']);
+        $this->assertSame(3, (int) $after['day_of_week']);
+        $this->assertSame('14:00:00', $after['start_time']);
+
+        // 驗證若未來某個週二已有預約，則無法建立該教室每週二同時段的固定排課
+        $futureTuesday = date('Y-m-d', strtotime('next tuesday', strtotime('+7 days')));
+        (new ReservationService())->create((int) $this->member->id, [
+            'room_id'      => 2,
+            'date'         => $futureTuesday,
+            'start_period' => 'f',
+            'end_period'   => 'g',
+            'purpose'      => '系學會活動',
+            'items'        => [],
+        ], '127.0.0.1');
+
+        $blocked = $this->actingAs($this->teacherA)->postForm('schedules/create', [
+            'course_name'   => '每週二衝突課',
+            'room_id'       => 2,
+            'schedule_type' => 'weekly',
+            'day_of_week'   => 2,
+            'start_time'    => '15:00',
+            'end_time'      => '17:00',
+        ]);
+        $blocked->assertRedirectTo(url_to('schedules'));
+        $this->assertNull($model->where('course_name', '每週二衝突課')->first());
     }
 }

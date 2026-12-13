@@ -358,6 +358,23 @@
     color: #841f29;
 }
 
+.sched-badge.is-weekly {
+    background: #eaf0f8;
+    border-color: #c6d5e7;
+    color: var(--navy);
+}
+
+.sched-badge.is-single {
+    background: var(--surface);
+    border-color: var(--line);
+    color: var(--muted);
+}
+
+.sched-field[hidden],
+.sched-item-field[hidden] {
+    display: none;
+}
+
 /* 卡片區塊 */
 .sched-section {
     margin-bottom: 1.75rem;

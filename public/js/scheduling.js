@@ -39,6 +39,39 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let calendar = null;
 
+    function syncScheduleTypeScope(container) {
+        const typeSelect = container.querySelector('[data-schedule-type-select]');
+        if (!typeSelect) {
+            return;
+        }
+        const isWeekly = typeSelect.value === 'weekly';
+        const weeklyField = container.querySelector('[data-weekly-field]');
+        const singleField = container.querySelector('[data-single-field]');
+
+        if (weeklyField) {
+            weeklyField.hidden = !isWeekly;
+            weeklyField.querySelectorAll('select, input').forEach((ctrl) => {
+                ctrl.disabled = !isWeekly;
+                ctrl.required = isWeekly;
+            });
+        }
+        if (singleField) {
+            singleField.hidden = isWeekly;
+            singleField.querySelectorAll('select, input').forEach((ctrl) => {
+                ctrl.disabled = isWeekly;
+                ctrl.required = !isWeekly;
+            });
+        }
+    }
+
+    document.querySelectorAll('[data-schedule-type-scope]').forEach((scope) => {
+        syncScheduleTypeScope(scope);
+        const select = scope.querySelector('[data-schedule-type-select]');
+        if (select) {
+            select.addEventListener('change', () => syncScheduleTypeScope(scope));
+        }
+    });
+
     function showCalendarFeedback(message, type) {
         if (!calendarFeedback) {
             return;
@@ -66,8 +99,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function matchesFilters(item, filters) {
-        if (filters.semester && item.semester !== filters.semester) {
-            return false;
+        if (filters.semester === 'weekly') {
+            if (!item.isWeekly) {
+                return false;
+            }
+        } else if (filters.semester) {
+            // 每週固定課程於學期檢視中持續顯示；單次課程則依所屬學期篩選
+            if (!item.isWeekly && item.semester !== filters.semester) {
+                return false;
+            }
         }
         if (filters.room && String(item.roomId) !== filters.room) {
             return false;
@@ -87,6 +127,20 @@ document.addEventListener('DOMContentLoaded', () => {
             classes.push('sched-ev-conflict');
         }
         const prefix = item.hasConflict ? '【衝堂】' : '';
+        const modeTag = item.isWeekly ? '[每週] ' : '';
+
+        if (item.isWeekly) {
+            return {
+                id: String(item.id),
+                title: `${prefix}${modeTag}${item.courseName}（${item.teacherName} / ${item.roomLabel}）`,
+                daysOfWeek: [item.fcDayOfWeek],
+                startTime: item.startTime,
+                endTime: item.endTime,
+                classNames: classes,
+                extendedProps: item,
+            };
+        }
+
         return {
             id: String(item.id),
             title: `${prefix}${item.courseName}（${item.teacherName} / ${item.roomLabel}）`,
@@ -105,7 +159,7 @@ document.addEventListener('DOMContentLoaded', () => {
             eventDetailTitle.textContent = item.courseName;
         }
         if (eventDetailMeta) {
-            eventDetailMeta.textContent = `${item.date} ${item.startShort}–${item.endShort} · ${item.roomLabel} · ${item.teacherName}`;
+            eventDetailMeta.textContent = `${item.whenLabel} ${item.startShort}–${item.endShort} · ${item.roomLabel} · ${item.teacherName}`;
         }
         if (eventDetailBadge) {
             eventDetailBadge.textContent = item.statusLabel;
@@ -139,14 +193,18 @@ document.addEventListener('DOMContentLoaded', () => {
         if (calendar) {
             calendar.removeAllEvents();
             filteredEvents.forEach((ev) => calendar.addEvent(buildCalendarEvent(ev)));
-            if (jumpToSemesterDate && filteredEvents.length > 0) {
-                calendar.gotoDate(filteredEvents[0].date);
+            if (jumpToSemesterDate && filters.semester && filters.semester !== 'weekly') {
+                const firstDated = filteredEvents.find((ev) => !ev.isWeekly && ev.date);
+                if (firstDated) {
+                    calendar.gotoDate(firstDated.date);
+                }
             }
         }
 
         let visibleRows = 0;
         tableRows.forEach((row) => {
             const rowItem = {
+                isWeekly: row.dataset.isWeekly === '1',
                 semester: row.dataset.semester || '',
                 roomId: row.dataset.roomId || '',
                 status: row.dataset.status || '',
@@ -191,7 +249,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         row.scrollIntoView({ behavior: 'smooth', block: 'center' });
         row.classList.add('is-highlighted');
-        const firstControl = row.querySelector('input, select');
+        const firstControl = row.querySelector('input:not([disabled]), select:not([disabled])');
         if (firstControl) {
             firstControl.focus({ preventScroll: true });
         }
@@ -204,9 +262,11 @@ document.addEventListener('DOMContentLoaded', () => {
         hideCalendarFeedback();
         const startObj = info.event.start;
         const endObj = info.event.end || new Date(startObj.getTime() + 60 * 60 * 1000);
+        const isWeekly = Boolean(info.event.extendedProps && info.event.extendedProps.isWeekly);
 
         const pad = (n) => String(n).padStart(2, '0');
         const dateStr = `${startObj.getFullYear()}-${pad(startObj.getMonth() + 1)}-${pad(startObj.getDate())}`;
+        const isoDay = startObj.getDay() === 0 ? 7 : startObj.getDay();
         const startStr = `${pad(startObj.getHours())}:${pad(startObj.getMinutes())}:00`;
         const endStr = `${pad(endObj.getHours())}:${pad(endObj.getMinutes())}:00`;
 
@@ -219,7 +279,8 @@ document.addEventListener('DOMContentLoaded', () => {
             },
             body: JSON.stringify({
                 id: info.event.id,
-                schedule_date: dateStr,
+                schedule_date: isWeekly ? null : dateStr,
+                day_of_week: isoDay,
                 start_time: startStr,
                 end_time: endStr,
             }),
