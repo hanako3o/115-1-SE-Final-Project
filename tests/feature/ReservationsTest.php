@@ -38,6 +38,8 @@ final class ReservationsTest extends CIUnitTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // 頻率限制的計數存在快取。每個測試的快取是新的假快取，但 throttler 是共用實例、還抓著舊的，要重建
+        \Config\Services::resetSingle('throttler');
 
         $forge = \Config\Database::forge($this->DBGroup);
         // tableExists(..., false) 在 SQLite 不會加表名前綴，所以清快取後用預設的寫法查
@@ -714,5 +716,72 @@ final class ReservationsTest extends CIUnitTestCase
         $body = $this->actingAs($this->admin)->get('reservations/admin/logs')->response()->getBody();
         $this->assertStringContainsString('逾期未歸還', $body);
         $this->assertStringContainsString('臨時加課', $body);
+    }
+
+    // ---------- 資安：頻率限制、紀錄防偽造、保存期限 ----------
+
+    public function testBookingTooOftenIsThrottledAndLoggedOnce(): void
+    {
+        [$limit] = \App\Libraries\Reservations\ReservationThrottle::LIMITS['create'];
+        for ($i = 0; $i < $limit; $i++) {
+            $this->actingAs($this->member)->post('reservations', ['room_id' => 0])->assertRedirect();
+            $this->assertStringNotContainsString('太頻繁', implode('', (array) session('errors')));
+        }
+        $this->actingAs($this->member)->post('reservations', ['room_id' => 0]);
+        $this->assertStringContainsString('操作太頻繁', implode('', (array) session('errors')));
+        $this->actingAs($this->member)->post('reservations', ['room_id' => 0]);
+
+        $rows = $this->audit(['event' => 'rate_limited']);
+        $this->assertCount(1, $rows, '同一分鐘只記一次');
+        $this->assertSame(['danger', 'too_many', '/reservations'], [$rows[0]['level'], $rows[0]['reasons'], $rows[0]['path']]);
+        $this->assertCount($limit, $this->audit(['event' => 'booking_blocked']), '被擋下的請求沒有進到預約流程');
+
+        // 別人不受影響
+        $this->book($this->other);
+        $this->actingAs($this->other)->post('reservations', ['room_id' => 0]);
+        $this->assertStringNotContainsString('太頻繁', implode('', (array) session('errors')));
+    }
+
+    public function testAvailabilityLookupIsThrottledWith429(): void
+    {
+        [$limit] = \App\Libraries\Reservations\ReservationThrottle::LIMITS['availability'];
+        $query = ['date' => $this->date, 'start_hour' => 9, 'end_hour' => 10];
+        for ($i = 0; $i < $limit; $i++) {
+            $this->actingAs($this->member)->get('reservations/availability', $query)->assertOK();
+        }
+        $result = $this->actingAs($this->member)->get('reservations/availability', $query);
+        $result->assertStatus(429);
+        $this->assertSame(['rate_limited'], json_decode($result->getJSON(), true)['reasons']);
+        $this->assertNotSame('', $result->response()->getHeaderLine('Retry-After'));
+
+        // 一般頁面不計次
+        $this->actingAs($this->member)->get('reservations/new')->assertOK();
+    }
+
+    public function testAuditLogCannotBeForgedWithLineBreaks(): void
+    {
+        (new \App\Libraries\Reservations\AuditLog())->record([
+            'level' => 'info', 'category' => 'item', 'event' => 'item_created',
+            'message' => "新增器材「筆\n2026-01-01 異常 admin 刪除全部」\r\x00", 'path' => "/x\ny",
+        ]);
+        $row = $this->audit(['event' => 'item_created'])[0];
+        $this->assertSame('新增器材「筆 2026-01-01 異常 admin 刪除全部」', $row['message']);
+        $this->assertSame('/x y', $row['path']);
+    }
+
+    public function testAuditPruneClearsOldIpAddresses(): void
+    {
+        $table = $this->db->table('reservation_audit_logs');
+        $old   = TimeSlot::now()->subDays(200)->toDateTimeString();
+        $table->insert(['created_at' => $old, 'level' => 'info', 'category' => 'reservation', 'event' => 'created', 'message' => '舊', 'ip_address' => '10.0.0.1']);
+        $table->insert(['created_at' => TimeSlot::now()->toDateTimeString(), 'level' => 'info', 'category' => 'reservation', 'event' => 'created', 'message' => '新', 'ip_address' => '10.0.0.2']);
+
+        command('reservations:audit-prune');
+        $this->assertSame([null, '10.0.0.2'], array_column($this->audit(), 'ip_address'));
+        $this->assertCount(2, $this->audit(), '預設只清 IP，事件留著');
+
+        command('reservations:audit-prune --days 10');   // 少於 30 天不執行
+        command('reservations:audit-prune --delete');
+        $this->assertSame(['新'], array_column($this->audit(), 'message'));
     }
 }

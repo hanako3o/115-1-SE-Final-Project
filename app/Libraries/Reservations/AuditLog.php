@@ -39,6 +39,7 @@ final class AuditLog
         'booking_blocked'    => '申請被擋',
         'action_blocked'     => '處理被擋',
         'forbidden_page'     => '闖入管理頁',
+        'rate_limited'       => '操作太頻繁',
         'forbidden_action'   => '越權操作',
         'invalid_transition' => '不合流程的狀態變更',
         'item_created'       => '新增器材',
@@ -65,6 +66,7 @@ final class AuditLog
         'not_staff'          => '沒有管理權限',
         'never_in_state'     => '狀態不可能走到這一步',
         'stock_below_booked' => '庫存少於已借出',
+        'too_many'           => '超過次數限制',
     ];
 
     private const FIELDS = ['level', 'category', 'event', 'reasons', 'actor_id', 'reservation_id', 'item_id', 'room_id', 'date', 'start_time', 'end_time', 'message', 'method', 'path', 'ip_address'];
@@ -94,14 +96,20 @@ final class AuditLog
             if (isset($row['reasons']) && is_array($row['reasons'])) {
                 $row['reasons'] = $row['reasons'] === [] ? null : implode(',', array_unique($row['reasons']));
             }
-            $row['message']    = mb_substr((string) ($row['message'] ?? ''), 0, 500);
-            $row['path']       = isset($row['path']) ? mb_substr((string) $row['path'], 0, 255) : null;
+            // 換行與控制字元換成空白：使用者輸入的內容（教室名、器材名、網址）不能偽造出假的紀錄行
+            $row['message']    = mb_substr(self::oneLine((string) ($row['message'] ?? '')), 0, 500);
+            $row['path']       = isset($row['path']) ? mb_substr(self::oneLine((string) $row['path']), 0, 255) : null;
             $row['ip_address'] = isset($row['ip_address']) ? substr((string) $row['ip_address'], 0, 45) : null;
             $row['created_at'] = TimeSlot::now()->toDateTimeString();
             $this->db->table(self::TABLE)->insert($row);
         } catch (Throwable $e) {
             log_message('error', '[reservations] 操作紀錄寫入失敗：{msg}', ['msg' => $e->getMessage()]);
         }
+    }
+
+    public static function oneLine(string $text): string
+    {
+        return trim((string) preg_replace('/[\x00-\x1F\x7F\x{2028}\x{2029}]+/u', ' ', $text));
     }
 
     /** 原因代碼轉成中文，給畫面用 */

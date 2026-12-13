@@ -58,5 +58,6 @@ $actions = $this->renderSection('actions');
 
     <?= $this->renderSection('content') ?>
 </div>
+<script src="<?= esc(base_url('assets/reservations/forms.js'), 'attr') ?>"></script>
 <?= $this->renderSection('scripts') ?>
 <?= $this->endSection() ?>
