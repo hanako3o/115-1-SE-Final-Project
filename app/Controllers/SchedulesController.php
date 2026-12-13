@@ -2,13 +2,24 @@
 
 namespace App\Controllers;
 
-use App\Models\ScheduleModel;
 use App\Libraries\Reservations\ReservationAvailability;
 use App\Libraries\Reservations\RoomDirectory;
 use App\Libraries\Reservations\TimeSlot;
+use App\Models\ReservationModel;
+use App\Models\ScheduleModel;
 
 class SchedulesController extends BaseController
 {
+    public const WEEKDAY_LABELS = [
+        1 => '週一',
+        2 => '週二',
+        3 => '週三',
+        4 => '週四',
+        5 => '週五',
+        6 => '週六',
+        7 => '週日',
+    ];
+
     protected $scheduleModel;
 
     public function __construct()
@@ -26,13 +37,14 @@ class SchedulesController extends BaseController
         $db = \Config\Database::connect();
         $roomOptions = $this->cleanRoomOptions($db);
 
-        // 僅撈取具備 teacher 或 admin 權限且非停用狀態的使用者作為可指派老師
+        // 僅撈取具備 teacher 或 admin 權限且已核准啟用的使用者作為可指派老師
         $users = $this->eligibleTeachers($db);
 
-        // 撈取全部排課資料（JOIN 老師名稱）
+        // 撈取全部排課資料（JOIN 老師名稱）：每週固定課依星期排在前，單次日期課依日期排在後
         $allSchedules = $this->scheduleModel
             ->select('schedules.*, users.username as teacher_name')
             ->join('users', 'users.id = schedules.teacher_id', 'left')
+            ->orderBy('day_of_week', 'ASC')
             ->orderBy('schedule_date', 'ASC')
             ->orderBy('start_time', 'ASC')
             ->findAll();
@@ -42,7 +54,7 @@ class SchedulesController extends BaseController
             ? $allSchedules
             : array_filter($allSchedules, fn($s) => $s['teacher_id'] == auth()->id());
 
-        // 偵測時間衝突（排除已退件 rejected 課程，比對同日期且時間重疊之同教室或同老師）
+        // 偵測時間衝突（排除已退件 rejected 課程，支援每週固定課與單次指定日期互相交叉比對）
         $conflicts = [];
         $count = count($allSchedules);
         for ($i = 0; $i < $count; $i++) {
@@ -54,38 +66,46 @@ class SchedulesController extends BaseController
                     continue;
                 }
 
-                if ($a['schedule_date'] && $a['schedule_date'] === $b['schedule_date']) {
-                    $isOverlap = ($a['start_time'] === $b['start_time'])
-                        || ($a['start_time'] < $b['end_time'] && $a['end_time'] > $b['start_time']);
+                if (! $this->schedulesShareDay($a, $b)) {
+                    continue;
+                }
 
-                    if ($isOverlap) {
-                        $reasons = [];
-                        if ($a['room_id'] && $a['room_id'] == $b['room_id']) {
-                            $roomLabel = $roomOptions[$a['room_id']] ?? "教室 {$a['room_id']}";
-                            $reasons[] = "$roomLabel 衝堂";
-                        }
-                        if ($a['teacher_id'] == $b['teacher_id']) {
-                            $reasons[] = "老師 ({$a['teacher_name']}) 衝堂";
-                        }
-                        if (! empty($reasons)) {
-                            $conflicts[] = [
-                                'course_a' => $a,
-                                'course_b' => $b,
-                                'reason'   => implode('、', $reasons),
-                            ];
-                        }
+                $isOverlap = ($a['start_time'] === $b['start_time'])
+                    || ($a['start_time'] < $b['end_time'] && $a['end_time'] > $b['start_time']);
+
+                if ($isOverlap) {
+                    $reasons = [];
+                    if ($a['room_id'] && $a['room_id'] == $b['room_id']) {
+                        $roomLabel = $roomOptions[$a['room_id']] ?? "教室 {$a['room_id']}";
+                        $reasons[] = "$roomLabel 衝堂";
+                    }
+                    if ($a['teacher_id'] == $b['teacher_id']) {
+                        $reasons[] = "老師 ({$a['teacher_name']}) 衝堂";
+                    }
+                    if (! empty($reasons)) {
+                        $conflicts[] = [
+                            'course_a' => $a,
+                            'course_b' => $b,
+                            'reason'   => implode('、', $reasons),
+                            'when'     => $this->conflictWhenLabel($a, $b),
+                        ];
                     }
                 }
             }
         }
 
+        $activeReservations = $this->activeReservationsForCalendar($db, $roomOptions);
+
         return view('schedules/index', [
-            'schedules'    => $mySchedules,
-            'allSchedules' => $allSchedules,
-            'conflicts'    => $conflicts,
-            'users'        => $users,
-            'isAdmin'      => $isAdmin,
-            'roomOptions'  => $roomOptions,
+            'schedules'          => $mySchedules,
+            'allSchedules'       => $allSchedules,
+            'conflicts'          => $conflicts,
+            'users'              => $users,
+            'isAdmin'            => $isAdmin,
+            'roomOptions'        => $roomOptions,
+            'weekdayLabels'      => self::WEEKDAY_LABELS,
+            'periodOptions'      => TimeSlot::PERIODS,
+            'activeReservations' => $activeReservations,
         ]);
     }
 
@@ -106,7 +126,15 @@ class SchedulesController extends BaseController
             $teacherId = $requestedTeacherId;
         }
 
-        $fields = $this->request->getPost(['room_id', 'course_name', 'schedule_date', 'start_time', 'end_time']);
+        $fields = $this->request->getPost([
+            'room_id',
+            'course_name',
+            'schedule_type',
+            'day_of_week',
+            'schedule_date',
+            'start_time',
+            'end_time',
+        ]);
         $data = $this->scheduleData($fields);
         if (is_string($data)) {
             return redirect()->route('schedules')->withInput()->with('error', $data);
@@ -135,12 +163,21 @@ class SchedulesController extends BaseController
             return redirect()->route('schedules')->with('error', '無權限修改此課程！');
         }
 
-        $fields = $this->request->getPost(['room_id', 'course_name', 'schedule_date', 'start_time', 'end_time']);
+        $fields = $this->request->getPost([
+            'room_id',
+            'course_name',
+            'schedule_type',
+            'day_of_week',
+            'schedule_date',
+            'start_time',
+            'end_time',
+        ]);
         $updateData = $this->scheduleData($fields);
         if (is_string($updateData)) {
             return redirect()->route('schedules')->with('error', $updateData);
         }
 
+        $quickStatus = null;
         if ($isAdmin) {
             if ($this->request->getPost('teacher_id')) {
                 $requestedTeacherId = TimeSlot::positiveInt($this->request->getPost('teacher_id'));
@@ -149,9 +186,15 @@ class SchedulesController extends BaseController
                 }
                 $updateData['teacher_id'] = $requestedTeacherId;
             }
-            $status = $this->request->getPost('status');
+            $requestedQuick = $this->request->getPost('quick_status');
+            $status = in_array($requestedQuick, ['approved', 'rejected'], true)
+                ? $requestedQuick
+                : $this->request->getPost('status');
             if (in_array($status, ['pending', 'approved', 'rejected'], true)) {
                 $updateData['status'] = $status;
+                if (in_array($requestedQuick, ['approved', 'rejected'], true)) {
+                    $quickStatus = $requestedQuick;
+                }
             }
         } else {
             // 一般老師修改排課內容後，狀態必須重回 pending 重新審核
@@ -162,7 +205,15 @@ class SchedulesController extends BaseController
             return redirect()->route('schedules')->with('error', '排課儲存失敗。');
         }
 
-        return redirect()->route('schedules')->with('message', $isAdmin ? '課程排課已更新！' : '課程排課已更新，並重新送出審核！');
+        if ($quickStatus === 'approved') {
+            $message = '已核准該筆排課！';
+        } elseif ($quickStatus === 'rejected') {
+            $message = '已退件該筆排課！';
+        } else {
+            $message = $isAdmin ? '課程排課已更新！' : '課程排課已更新，並重新送出審核！';
+        }
+
+        return redirect()->route('schedules')->with('message', $message);
     }
 
     public function delete($id)
@@ -181,7 +232,7 @@ class SchedulesController extends BaseController
         return redirect()->route('schedules')->with('message', '排課紀錄已刪除！');
     }
 
-    // 管理員在週日曆 Drag & Drop 拖曳後更新日期與時間的 API
+    // 管理員在週日曆 Drag & Drop 拖曳後更新星期／日期與時間的 API
     public function dragUpdate()
     {
         if (! auth()->loggedIn() || ! auth()->user()->inGroup('admin')) {
@@ -195,10 +246,18 @@ class SchedulesController extends BaseController
             return $this->response->setStatusCode(404)->setJSON(['status' => 'error', 'message' => '找不到課程。', 'csrf_hash' => csrf_hash()]);
         }
 
+        $isWeekly = empty($schedule['schedule_date']);
+        $dayOfWeek = $json['day_of_week'] ?? null;
+        if ($isWeekly && $dayOfWeek === null && is_string($json['schedule_date'] ?? null) && TimeSlot::isValidDate($json['schedule_date'])) {
+            $dayOfWeek = (int) date('N', strtotime($json['schedule_date']));
+        }
+
         $data = $this->scheduleData([
             'room_id'       => $schedule['room_id'],
             'course_name'   => $schedule['course_name'],
-            'schedule_date' => $json['schedule_date'] ?? null,
+            'schedule_type' => $isWeekly ? 'weekly' : 'single',
+            'day_of_week'   => $dayOfWeek,
+            'schedule_date' => $isWeekly ? null : ($json['schedule_date'] ?? null),
             'start_time'    => $json['start_time'] ?? null,
             'end_time'      => $json['end_time'] ?? null,
         ]);
@@ -213,6 +272,52 @@ class SchedulesController extends BaseController
             'status'    => 'success',
             'csrf_hash' => csrf_hash(),
         ]);
+    }
+
+    private function resolveDayOfWeek(array $row): int
+    {
+        $dow = (int) ($row['day_of_week'] ?? 0);
+        if ($dow >= 1 && $dow <= 7) {
+            return $dow;
+        }
+        if (! empty($row['schedule_date']) && TimeSlot::isValidDate((string) $row['schedule_date'])) {
+            return (int) date('N', strtotime((string) $row['schedule_date']));
+        }
+
+        return 0;
+    }
+
+    private function schedulesShareDay(array $a, array $b): bool
+    {
+        $aHasDate = ! empty($a['schedule_date']);
+        $bHasDate = ! empty($b['schedule_date']);
+
+        if ($aHasDate && $bHasDate) {
+            return $a['schedule_date'] === $b['schedule_date'];
+        }
+
+        $dayA = $this->resolveDayOfWeek($a);
+        $dayB = $this->resolveDayOfWeek($b);
+
+        return $dayA > 0 && $dayA === $dayB;
+    }
+
+    private function conflictWhenLabel(array $a, array $b): string
+    {
+        $aDate = ! empty($a['schedule_date']) ? (string) $a['schedule_date'] : null;
+        $bDate = ! empty($b['schedule_date']) ? (string) $b['schedule_date'] : null;
+        $day = $this->resolveDayOfWeek($a) ?: $this->resolveDayOfWeek($b);
+        $weekday = self::WEEKDAY_LABELS[$day] ?? '';
+
+        if ($aDate !== null && $bDate !== null) {
+            return $weekday !== '' ? "{$aDate}（{$weekday}）" : $aDate;
+        }
+        if ($aDate === null && $bDate === null) {
+            return $weekday !== '' ? "每{$weekday}" : '每週重複';
+        }
+        $singleDate = $aDate ?? $bDate;
+
+        return $weekday !== '' ? "每{$weekday} ／ {$singleDate}" : (string) $singleDate;
     }
 
     private function cleanRoomOptions($db = null): array
@@ -262,37 +367,144 @@ class SchedulesController extends BaseController
         return false;
     }
 
+    /**
+     * 讀取近一週至未來三個月的有效教室借用紀錄，供週日曆以唯讀方式顯示避開撞場。
+     */
+    private function activeReservationsForCalendar($db, array $roomOptions): array
+    {
+        if (! $db->tableExists('reservations')) {
+            return [];
+        }
+
+        $from = TimeSlot::now()->subDays(7)->toDateString();
+        $to   = TimeSlot::now()->addDays(TimeSlot::MAX_DAYS_AHEAD)->toDateString();
+
+        $rows = $db->table('reservations')
+            ->select('id, room_id, date, start_time, end_time, status')
+            ->whereIn('status', ReservationModel::ACTIVE_STATUSES)
+            ->where('date >=', $from)
+            ->where('date <=', $to)
+            ->orderBy('date', 'ASC')
+            ->orderBy('start_time', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        $result = [];
+        foreach ($rows as $row) {
+            $roomId = (int) ($row['room_id'] ?? 0);
+            $statusKey = (string) ($row['status'] ?? '');
+            $result[] = [
+                'id'          => (int) $row['id'],
+                'roomId'      => $roomId,
+                'roomLabel'   => (string) ($roomOptions[$roomId] ?? "教室 #{$roomId}"),
+                'date'        => (string) $row['date'],
+                'startTime'   => TimeSlot::normalize((string) $row['start_time']),
+                'endTime'     => TimeSlot::normalize((string) $row['end_time']),
+                'rangeText'   => TimeSlot::rangeText((string) $row['start_time'], (string) $row['end_time']),
+                'statusLabel' => ReservationModel::STATUS_LABELS[$statusKey] ?? $statusKey,
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * 每週固定排課時，檢查該教室未來同星期同時間是否已有有效借用紀錄。
+     */
+    private function conflictingFutureReservationOnWeekday(int $roomId, int $dayOfWeek, string $start, string $end): ?array
+    {
+        $db = \Config\Database::connect();
+        if (! $db->tableExists('reservations')) {
+            return null;
+        }
+
+        $rows = $db->table('reservations')
+            ->select('id, date, start_time, end_time')
+            ->where('room_id', $roomId)
+            ->where('date >=', TimeSlot::now()->toDateString())
+            ->whereIn('status', ReservationModel::ACTIVE_STATUSES)
+            ->where('start_time <', $end)
+            ->where('end_time >', $start)
+            ->orderBy('date', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        foreach ($rows as $row) {
+            if ((int) date('N', strtotime((string) $row['date'])) === $dayOfWeek) {
+                return $row;
+            }
+        }
+
+        return null;
+    }
+
     private function scheduleData(array $fields): array|string
     {
         $roomId = TimeSlot::positiveInt($fields['room_id'] ?? null);
         if ($roomId === 0 || ! (new RoomDirectory())->exists($roomId)) {
             return '請選擇現有教室。';
         }
-        $date = $fields['schedule_date'] ?? null;
+
+        $type = $fields['schedule_type'] ?? null;
+        $rawDate = is_string($fields['schedule_date'] ?? null) ? trim($fields['schedule_date']) : '';
+        $rawDow = $fields['day_of_week'] ?? null;
+
+        $isWeekly = $type === 'weekly' || ($type === null && $rawDate === '' && $rawDow !== null && $rawDow !== '');
+
         $start = $fields['start_time'] ?? null;
         $end = $fields['end_time'] ?? null;
         $name = is_string($fields['course_name'] ?? null) ? trim($fields['course_name']) : '';
         $timePattern = '/\A(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?\z/';
+
+        if ($name === '' || mb_strlen($name) > 100
+            || ! is_string($start) || ! is_string($end)
+            || ! preg_match($timePattern, $start) || ! preg_match($timePattern, $end)) {
+            return '請輸入有效的課程名稱與起訖時間。';
+        }
+
         $normalizedStart = TimeSlot::normalize($start);
         $normalizedEnd = TimeSlot::normalize($end);
-        if ($name === '' || mb_strlen($name) > 100 || ! TimeSlot::isValidDate($date)
-            || ! is_string($start) || ! is_string($end)
-            || ! preg_match($timePattern, $start) || ! preg_match($timePattern, $end)
-            || $normalizedStart >= $normalizedEnd) {
-            return '請輸入有效的課程名稱、日期和起訖時間。';
+        if ($normalizedStart >= $normalizedEnd) {
+            return '結束時間必須晚於開始時間。';
         }
         if ($normalizedStart < '08:00:00' || $normalizedEnd > '22:20:00') {
             return '排課時段需介於 08:00 至 22:20 之間。';
         }
-        if ((new ReservationAvailability())->conflictingReservations($roomId, $date, $start, $end) !== []) {
+
+        if ($isWeekly) {
+            $dayOfWeek = filter_var($rawDow, FILTER_VALIDATE_INT);
+            if ($dayOfWeek === false || $dayOfWeek < 1 || $dayOfWeek > 7) {
+                return '請選擇有效的上課星期（週一至週日）。';
+            }
+            $conflict = $this->conflictingFutureReservationOnWeekday($roomId, $dayOfWeek, $normalizedStart, $normalizedEnd);
+            if ($conflict !== null) {
+                $weekday = self::WEEKDAY_LABELS[$dayOfWeek] ?? '';
+
+                return "這間教室在 {$conflict['date']}（每{$weekday}）所選時段已有借用紀錄，請調整時間或教室。";
+            }
+
+            return [
+                'room_id'       => $roomId,
+                'course_name'   => $name,
+                'schedule_date' => null,
+                'day_of_week'   => $dayOfWeek,
+                'start_time'    => $normalizedStart,
+                'end_time'      => $normalizedEnd,
+            ];
+        }
+
+        if (! TimeSlot::isValidDate($rawDate)) {
+            return '請輸入有效的排課日期。';
+        }
+        if ((new ReservationAvailability())->conflictingReservations($roomId, $rawDate, $normalizedStart, $normalizedEnd) !== []) {
             return '這間教室在所選時段已有借用紀錄，請調整時間或教室。';
         }
 
         return [
             'room_id'       => $roomId,
             'course_name'   => $name,
-            'schedule_date' => $date,
-            'day_of_week'   => (int) date('N', strtotime($date)),
+            'schedule_date' => $rawDate,
+            'day_of_week'   => (int) date('N', strtotime($rawDate)),
             'start_time'    => $normalizedStart,
             'end_time'      => $normalizedEnd,
         ];
