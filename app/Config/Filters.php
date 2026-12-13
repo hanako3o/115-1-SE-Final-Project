@@ -2,6 +2,8 @@
 
 namespace Config;
 
+use App\Filters\AuthThrottle;
+use App\Filters\SecurityPolicy;
 use CodeIgniter\Config\Filters as BaseFilters;
 use CodeIgniter\Filters\Cors;
 use CodeIgniter\Filters\CSRF;
@@ -34,6 +36,8 @@ class Filters extends BaseFilters
         'forcehttps'    => ForceHTTPS::class,
         'pagecache'     => PageCache::class,
         'performance'   => PerformanceMetrics::class,
+        'auththrottle'  => AuthThrottle::class,
+        'securitypolicy' => SecurityPolicy::class,
     ];
 
     /**
@@ -78,7 +82,8 @@ class Filters extends BaseFilters
         ],
         'after' => [
             // 'honeypot',
-            // 'secureheaders',
+            'secureheaders',   // 全站：禁止被其他網站用 iframe 嵌入、禁止瀏覽器猜檔案類型等
+            'securitypolicy',  // 全站：CSP 基本限制與 Permissions-Policy
         ],
     ];
 
@@ -106,5 +111,8 @@ class Filters extends BaseFilters
      *
      * @var array<string, array<string, list<string>>>
      */
-    public array $filters = [];
+    public array $filters = [
+        // 登入、註冊的次數限制（只計 POST）
+        'auththrottle' => ['before' => ['login', 'register']],
+    ];
 }

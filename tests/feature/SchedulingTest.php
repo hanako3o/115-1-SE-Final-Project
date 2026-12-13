@@ -230,12 +230,12 @@ final class SchedulingTest extends CIUnitTestCase
     public function testScheduleCreationIsBlockedByConflictingReservation(): void
     {
         (new ReservationService())->create((int) $this->member->id, [
-            'room_id'    => 1,
-            'date'       => $this->date,
-            'start_hour' => 14,
-            'end_hour'   => 16,
-            'purpose'    => '社團會議',
-            'items'      => [],
+            'room_id'      => 1,
+            'date'         => $this->date,
+            'start_period' => 'f',
+            'end_period'   => 'g',
+            'purpose'      => '社團會議',
+            'items'        => [],
         ], '127.0.0.1');
 
         $this->actingAs($this->teacherA)->postForm('schedules/create', [
@@ -272,7 +272,7 @@ final class SchedulingTest extends CIUnitTestCase
         ])->assertRedirectTo(url_to('schedules'));
         $this->assertNull((new ScheduleModel())->where('course_name', '無效老師課程')->first());
 
-        // 超出 08:00-22:00 開放時段應被擋下並保留輸入
+        // 超出 08:00-22:20 開放時段應被擋下並保留輸入
         $outOfHours = $this->actingAs($this->teacherA)->postForm('schedules/create', [
             'course_name'   => '深夜課程測試',
             'room_id'       => 1,
@@ -281,7 +281,7 @@ final class SchedulingTest extends CIUnitTestCase
             'end_time'      => '07:30',
         ]);
         $outOfHours->assertRedirectTo(url_to('schedules'));
-        $outOfHours->assertSessionHas('error', '排課時段需介於 08:00 至 22:00 之間。');
+        $outOfHours->assertSessionHas('error', '排課時段需介於 08:00 至 22:20 之間。');
         $this->assertNull((new ScheduleModel())->where('course_name', '深夜課程測試')->first());
     }
 }

@@ -7,15 +7,20 @@
  */
 
 use App\Libraries\Reservations\ReservationPolicy;
+use App\Libraries\Reservations\ReservationThrottle;
+use App\Libraries\Reservations\StaffAccessAudit;
 use CodeIgniter\Router\RouteCollection;
 
 // invalidchars：非 UTF-8 與控制字元直接 400；secureheaders：禁止被別的網站用 iframe 嵌入、禁止瀏覽器猜檔案類型等。
-$staff   = ['invalidchars', 'secureheaders', 'session', ReservationPolicy::filter(ReservationPolicy::STAFF_GROUPS)];
-$members = ['invalidchars', 'secureheaders', 'session', ReservationPolicy::filter(ReservationPolicy::BOOKING_GROUPS)];
+// StaffAccessAudit 排在 group filter 前面：非管理員被擋下之前先記一筆「異常」到操作紀錄。
+// ReservationThrottle：每個帳號的送出、查空位、管理操作次數上限，超過記「異常」。
+$staff   = ['invalidchars', 'secureheaders', 'session', StaffAccessAudit::class, ReservationPolicy::filter(ReservationPolicy::STAFF_GROUPS), ReservationThrottle::class];
+$members = ['invalidchars', 'secureheaders', 'session', ReservationPolicy::filter(ReservationPolicy::BOOKING_GROUPS), ReservationThrottle::class];
 
 // 管理員（先定義，避免被下面的 reservations/(:num) 規則吃掉）
 $routes->group('reservations/admin', ['namespace' => 'App\Controllers\Reservations', 'filter' => $staff], static function (RouteCollection $routes) {
     $routes->get('/', 'Admin::index');
+    $routes->get('logs', 'Admin::logs');
     $routes->get('(:num)', 'Admin::show/$1');
     $routes->post('(:num)/approve', 'Admin::approve/$1');
     $routes->post('(:num)/reject', 'Admin::reject/$1');
@@ -36,5 +41,6 @@ $routes->group('reservations', ['namespace' => 'App\Controllers\Reservations', '
     $routes->get('new', 'Reservations::new');
     $routes->get('calendar', 'Reservations::calendar');
     $routes->get('events', 'Reservations::events');
+    $routes->get('availability', 'Reservations::availability');
     $routes->post('(:num)/cancel', 'Reservations::cancel/$1');
 });

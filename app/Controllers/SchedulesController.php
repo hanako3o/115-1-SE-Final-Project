@@ -281,8 +281,8 @@ class SchedulesController extends BaseController
             || $normalizedStart >= $normalizedEnd) {
             return '請輸入有效的課程名稱、日期和起訖時間。';
         }
-        if ($normalizedStart < '08:00:00' || $normalizedEnd > '22:00:00') {
-            return '排課時段需介於 08:00 至 22:00 之間。';
+        if ($normalizedStart < '08:00:00' || $normalizedEnd > '22:20:00') {
+            return '排課時段需介於 08:00 至 22:20 之間。';
         }
         if ((new ReservationAvailability())->conflictingReservations($roomId, $date, $start, $end) !== []) {
             return '這間教室在所選時段已有借用紀錄，請調整時間或教室。';

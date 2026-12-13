@@ -259,7 +259,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 right: 'timeGridWeek,timeGridDay,listWeek',
             },
             slotMinTime: '08:00:00',
-            slotMaxTime: '22:00:00',
+            slotMaxTime: '22:30:00',
             allDaySlot: false,
             slotEventOverlap: false,
             height: 'auto',
@@ -330,8 +330,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const startVal = startInput.value;
             const endVal = endInput.value;
             let errorMessage = '';
-            if ((startVal && (startVal < '08:00' || startVal > '22:00')) || (endVal && (endVal < '08:00' || endVal > '22:00'))) {
-                errorMessage = '排課時段需介於 08:00 至 22:00 之間。';
+            if ((startVal && (startVal < '08:00' || startVal > '22:20')) || (endVal && (endVal < '08:00' || endVal > '22:20'))) {
+                errorMessage = '排課時段需介於 08:00 至 22:20 之間。';
             } else if (startVal && endVal && startVal >= endVal) {
                 errorMessage = '結束時間必須晚於開始時間。';
             }

@@ -17,6 +17,8 @@ class RoomDirectory
     /** @var array<int, string>|null */
     private ?array $options = null;
 
+    private ?\App\Libraries\RoomPhotos $photos = null;
+
     public function __construct(?BaseConnection $db = null)
     {
         $this->db = $db ?? db_connect();
@@ -44,7 +46,9 @@ class RoomDirectory
         $this->options = [];
         foreach ($rows as $room) {
             $code = $hasCode ? trim((string) $room['code']) : '';
-            $this->options[(int) $room['id']] = $code !== '' ? $code . ' ' . $room['name'] : (string) $room['name'];
+            $name = (string) $room['name'];
+            // 名稱已含編號（例如「B11袁頌西」）就不重複加，和空間頁的判斷一致
+            $this->options[(int) $room['id']] = $code !== '' && ! str_contains($name, $code) ? $code . ' ' . $name : $name;
         }
 
         return $this->options;
@@ -68,18 +72,48 @@ class RoomDirectory
         $details = [];
         foreach ($this->options() as $id => $label) {
             $row          = $byId[$id] ?? [];
+            $code         = isset($row['code']) && trim((string) $row['code']) !== '' ? (string) $row['code'] : null;
+            $media        = $this->media($id, $code);
             $details[$id] = [
                 'id'       => $id,
                 'label'    => $label,
-                'code'     => isset($row['code']) && trim((string) $row['code']) !== '' ? (string) $row['code'] : null,
+                'code'     => $code,
                 'name'     => (string) ($row['name'] ?? $label),
                 'floor'    => isset($row['floor']) && $row['floor'] !== '' ? (string) $row['floor'] : null,
                 'type'     => isset($row['type']) && $row['type'] !== '' ? (string) $row['type'] : null,
-                'capacity' => isset($row['capacity']) && $row['capacity'] !== '' ? (int) $row['capacity'] : null,
+                'capacity' => isset($row['capacity']) && $row['capacity'] !== '' ? (int) $row['capacity'] : $media['capacity'],
+                'cover'    => $media['cover'],
             ];
         }
 
         return $details;
+    }
+
+    /**
+     * 模組一的教室實拍封面與容納人數（App\Libraries\RoomPhotos，唯讀）。
+     * 模組一沒有這支程式或讀取失敗時回傳 null，卡片改顯示文字。
+     *
+     * @return array{cover: ?string, capacity: ?int}
+     */
+    private function media(int $id, ?string $code): array
+    {
+        $none = ['cover' => null, 'capacity' => null];
+        if ($code === null || ! class_exists(\App\Libraries\RoomPhotos::class)) {
+            return $none;
+        }
+
+        try {
+            $this->photos ??= new \App\Libraries\RoomPhotos();
+            $cover = $this->photos->forRoom(['id' => $id, 'code' => $code])['cover'] ?? null;
+            $entry = $this->photos->catalog()[$code] ?? [];
+
+            return [
+                'cover'    => is_array($cover) ? ($cover['url'] ?? null) : null,
+                'capacity' => isset($entry['capacity']) ? (int) $entry['capacity'] : null,
+            ];
+        } catch (\Throwable) {
+            return $none;
+        }
     }
 
     public function exists(int $id): bool

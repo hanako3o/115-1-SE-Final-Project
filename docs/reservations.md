@@ -7,19 +7,27 @@
 | 路由 | 權限 | 功能 |
 |---|---|---|
 | `GET /reservations` | 登入 | 我的借用紀錄；待審的可以取消 |
-| `GET /reservations/new` | 登入 | 預約表單。可帶 `?room_id=&date=&start_hour=` 預先填好 |
+| `GET /reservations/new` | 登入 | 預約表單，順序是 ① 日期和時段 → ② 教室（只標出那個時段能不能借）→ ③ 用途和器材。可帶 `?room_id=&date=&start_period=` 預先填好（舊的 `start_hour=` 也接受，會換成那個時間對應的節次） |
+| `GET /reservations/availability?date=&start_period=&end_period=` | 登入 | 表單用的 JSON：每間教室 `free`／`booked`／`course` 與每項器材剩幾個。不含別人的身分和用途；時段不合法回 400 與原因代碼 |
 | `POST /reservations` | 登入 | 送出預約 |
 | `POST /reservations/{id}/cancel` | 登入（本人） | 取消自己的待審預約 |
 | `GET /reservations/calendar` | 登入 | 教室週視圖（FullCalendar），可帶 `?room_id=`；點空白時段直接帶到預約表單 |
 | `GET /reservations/events` | 登入 | 週視圖用的 JSON |
 | `GET /reservations/admin` | admin | 借用管理：依狀態、教室、日期篩選 |
 | `GET /reservations/admin/{id}` | admin | 單筆明細與處理歷程 |
+| `GET /reservations/admin/logs` | admin | 操作紀錄：上方「目前待處理」，下方事件列表（等級、類別、操作人、日期篩選，每頁 50 筆） |
 | `POST /reservations/admin/{id}/approve｜reject｜checkout｜return` | admin | 核准、退件（需填原因）、註記領用、註記歸還 |
 | `GET/POST /reservations/items` | admin | 物品與庫存管理 |
 
 狀態流程：`pending` 待審 → `approved` 核准 → `checked_out` 已領用 → `returned` 已歸還；待審也可能變成 `rejected` 退件或 `cancelled` 取消。
 
-時段規則：08:00–22:00、以 1 小時為單位，最多預約 90 天內，每人同時最多 5 筆待審。待審、核准、已領用的預約佔用教室和物品。
+時段規則：以學校節次為單位（`TimeSlot::PERIODS`），可連續借好幾節，中間的下課時間算在內（借 b–c 節存成 09:10–11:00）。最多預約 90 天內，每人同時最多 5 筆待審。待審、核准、已領用的預約佔用教室和物品。
+
+| 節次 | a | b | c | d | z | e | f | g | h | i | j | k | l | m |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 時間 | 08:10–09:00 | 09:10–10:00 | 10:10–11:00 | 11:10–12:00 | 12:10–13:00 | 13:30–14:20 | 14:30–15:20 | 15:30–16:20 | 16:30–17:20 | 17:30–18:20 | 18:30–19:20 | 19:30–20:20 | 20:30–21:20 | 21:30–22:20 |
+
+學校另有 x（06:10）、y（07:10）兩節，不開放借用。資料庫仍存起訖時間（`start_time`、`end_time`），所以和排課模組的課程照時間比對衝突；畫面上剛好對上節次的會顯示成「b–c 節 09:10–11:00」。
 
 ## 資料表（migration `2026-12-08-100000_CreateReservationTables`）
 
@@ -29,6 +37,25 @@
 | `reservations` | 預約；`user_id` 對應 Shield `users.id`，`room_id` 對應模組一 `rooms.id`（不設外鍵） |
 | `reservation_items` | 每筆預約借的物品與數量 |
 | `reservation_logs` | 處理歷程：誰、何時、從哪個狀態變成哪個狀態、意見、IP。只新增不修改 |
+| `reservation_audit_logs` | 操作紀錄（migration `2026-12-13-100000_CreateReservationAuditLogs`，建表時把既有歷程搬進來）。只新增不修改 |
+
+## 操作紀錄（`App\Libraries\Reservations\AuditLog`）
+
+| 等級 | 記什麼 |
+|---|---|
+| 一般 | 送出、核准、領用、歸還、新增或修改器材 |
+| 注意 | 退件、本人取消；申請被擋（原因代碼：`room_booked` 時段已被預約、`course_conflict` 撞課、`stock_short` 器材不足、`pending_limit` 待審超過上限、`past_time`、`too_far`、`invalid_*`）；處理被擋（`comment_required`、`stale` 畫面過期或重複送出、`race` 兩人同時處理、核准時才發現衝突）；`stock_below_booked` 庫存調得比之後已借出的還少 |
+| 異常 | 非管理員打開或送出管理功能（`StaffAccessAudit` filter，掛在模組路由上、排在 group filter 前）；取消別人的預約（`not_owner`）；審自己的申請（`self_review`）；預約從來沒到過該狀態卻送出下一步（`never_in_state`，正常畫面做不到） |
+
+被擋下的申請只記原因、教室和時段，不記使用者填的用途。寫紀錄失敗不會讓使用者的操作失敗。
+
+頻率限制（`ReservationThrottle`，每個帳號各自計）：送出預約 10 分鐘 10 次、查空位每分鐘 60 次、取消與管理操作每分鐘 30 次。超過時查空位回 429、表單導回並顯示等待秒數，操作紀錄記「異常」`rate_limited`（同一帳號同一類一分鐘只記一次）。表單送出後按鈕會鎖住（`forms.js`），防連點。
+
+紀錄寫入前會把換行與控制字元換成空白，使用者輸入的教室名、器材名不能偽造出假的紀錄行。
+
+保存期限：`php spark reservations:audit-prune`（預設清掉 180 天前紀錄的 IP，`--days` 改天數、`--delete` 整筆刪除）。網站帳號對紀錄只能新增，要用跑 migration 的帳號執行。
+
+「目前待處理」由 `ReservationAlerts` 依現在的資料計算：逾期未歸還、核准後被課程撞到（異常）；時段開始仍未審核、逾期未領用（注意）。
 
 示範資料：`php spark db:seed ReservationDemoSeeder`（物品；有教室和帳號時再加幾筆不同狀態的預約）。
 
@@ -38,7 +65,8 @@
 
 ### 模組一：空間查詢（`rooms`）
 
-- 預約模組讀 `RoomDirectory`，**只依賴 `rooms.id` 和 `rooms.name`**；有 `code` 欄位時顯示成「code name」。
+- 預約模組讀 `RoomDirectory`，**只依賴 `rooms.id` 和 `rooms.name`**；有 `code` 欄位時顯示成「code name」（名稱已含編號就不重複）。
+- 教室卡片的實拍縮圖與容納人數讀模組一的 `App\Libraries\RoomPhotos`（唯讀）；沒有這支或讀取失敗就只顯示文字。
 - 教室卡片另外會讀 `floor`、`type`、`capacity`，欄位存在才顯示，沒有也不會壞。
 - `rooms` 表還沒建立時，預約頁面會顯示「尚無教室資料」，不會壞掉。
 - 請在教室詳情頁加上兩個連結：
@@ -88,7 +116,7 @@
 - **帳號審核**：沿用共用登入。`users.status` 不是 `approved` 的帳號（待審、退件），`session` filter 每次請求都會把它登出。
 - **三層檢查**：路由用 `group:` filter 先擋 → 控制器 `initController` 再檢查一次 → 服務層檢查本人與職責分離。路由設定出錯時也不會直接開放。
 - **職責分離**：申請人不能審核自己的申請；管理員自己借用，要由另一位管理員審。畫面上也不會出現審核按鈕。
-- **資料庫帳號**（建議，需主整合者同意）：`docs/sql/db-privileges.sql`。網站帳號只能讀寫資料、不能建表刪表；`reservation_logs` 只能新增；migration 用另一個帳號跑。
+- **資料庫帳號**（建議，需主整合者同意）：`docs/sql/db-privileges.sql`。網站帳號只能讀寫資料、不能建表刪表；`reservation_logs`、`reservation_audit_logs` 只能新增；migration 用另一個帳號跑。
 
 ## 資料安全
 
@@ -106,7 +134,7 @@
 | 安全標頭 | `secureheaders` filter：`X-Frame-Options: SAMEORIGIN`（防點擊劫持）、`X-Content-Type-Options: nosniff`、`Referrer-Policy: same-origin` |
 | 自動路由 | 共用設定已關閉（`$autoRoute = false`），控制器只能經過有 filter 的路由進入 |
 | 隱私 | 週視圖上別人的預約只顯示「已預約」，不顯示是誰、用途 |
-| 稽核 | `reservation_logs` 記下每次狀態變更（誰、何時、IP） |
+| 稽核 | `reservation_logs` 記下每次狀態變更（誰、何時、IP）；`reservation_audit_logs` 另外記被擋下的申請與越權嘗試，管理員在「操作紀錄」頁查看 |
 | 上線設定 | `.env` 的 `CI_ENVIRONMENT` 要設成 `production`，錯誤訊息才不會把 SQL 和檔案路徑顯示給使用者 |
 
 已知限制：送出時的衝突檢查沒有鎖資料列，兩個人在同一瞬間送出同一時段，理論上都可能成功；管理員核准時會再檢查一次衝突，可以攔下這種情況。

@@ -23,7 +23,8 @@
 
    ```ini
    CI_ENVIRONMENT = development
-   app.baseURL = 'http://localhost:8080/'
+   app.baseURL = 'http://localhost/'
+   app.indexPage = ''
    database.default.hostname = localhost
    database.default.database = se_final_project
    database.default.username = '你的 MySQL 帳號'
@@ -37,10 +38,18 @@
    ```powershell
    php spark migrate --all
    php spark migrate:status --all
-   php spark serve
+   php spark serve --port 80
    ```
 
-   開啟 [本機首頁](http://localhost:8080/)，點選「申請一般帳號」。網站入口依 `app.baseURL` 與 `app.indexPage` 產生。
+   開啟 [本機首頁](http://localhost/)，點選「申請一般帳號」。網址不帶 port、也不帶 `index.php`；網站入口依 `app.baseURL` 與 `app.indexPage` 產生。
+   80 埠被別的程式（IIS、XAMPP 的 Apache 等）占用時，先關掉那個程式；真的要用別的 port，`--port` 和 `app.baseURL` 要一起改。
+
+## Demo 或上線前
+
+- `.env` 改成 `CI_ENVIRONMENT = production`：出錯時不會顯示程式碼、也不會出現除錯工具列。
+- 有 HTTPS 時，`.env` 再加 `cookie.secure = true` 和 `app.forceGlobalSecureRequests = true`，登入的 cookie 只走加密連線。
+- `composer audit` 檢查套件有沒有已知漏洞。
+- 已經內建、不用另外設定：登入同一個 IP 5 分鐘 10 次、同一個 email 5 分鐘 5 次，註冊同一個 IP 1 小時 5 次（`App\Filters\AuthThrottle`）；全站安全標頭（`secureheaders`、`App\Filters\SecurityPolicy`）；密碼至少 10 個字元。
 
 ## 建立第一位管理員
 

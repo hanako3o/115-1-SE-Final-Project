@@ -337,19 +337,19 @@ $schedulingConfig = [
                         </div>
                         <div class="sched-field">
                             <label for="new-start-time">開始時間</label>
-                            <input id="new-start-time" type="time" name="start_time" class="sched-input" value="<?= esc((string) old('start_time', ''), 'attr') ?>" min="08:00" max="22:00" required>
+                            <input id="new-start-time" type="time" name="start_time" class="sched-input" value="<?= esc((string) old('start_time', ''), 'attr') ?>" min="08:00" max="22:20" required>
                         </div>
                         <div class="sched-field">
                             <label for="new-end-time">結束時間</label>
-                            <input id="new-end-time" type="time" name="end_time" class="sched-input" value="<?= esc((string) old('end_time', ''), 'attr') ?>" min="08:00" max="22:00" aria-describedby="create-time-error" required>
+                            <input id="new-end-time" type="time" name="end_time" class="sched-input" value="<?= esc((string) old('end_time', ''), 'attr') ?>" min="08:00" max="22:20" aria-describedby="create-time-error" required>
                             <p id="create-time-error" class="sched-field-error" role="alert" hidden></p>
                         </div>
                     </div>
                     <div class="sched-form-footer">
                         <p class="sched-form-hint">
                             <?= $isAdmin
-                                ? '開放排課時段為 08:00–22:00。管理員新增之排課將直接設為「已核准」；若同時段已有借用紀錄，系統將攔截並提示。'
-                                : '開放排課時段為 08:00–22:00。若教室於所選時段已有空間借用紀錄，請先調整時間或更換教室。' ?>
+                                ? '開放排課時段為 08:00–22:20（對應學校節次 a–m）。管理員新增之排課將直接設為「已核准」；若同時段已有借用紀錄，系統將攔截並提示。'
+                                : '開放排課時段為 08:00–22:20（對應學校節次 a–m）。若教室於所選時段已有空間借用紀錄，請先調整時間或更換教室。' ?>
                         </p>
                         <button type="submit" class="sched-btn sched-btn-primary">送出排課</button>
                     </div>
@@ -452,11 +452,11 @@ $schedulingConfig = [
                                     </div>
                                     <div class="sched-item-field">
                                         <label for="row-start-<?= $rowId ?>">開始時間</label>
-                                        <input id="row-start-<?= $rowId ?>" type="time" name="start_time" form="<?= $editForm ?>" value="<?= esc($row['start_time'], 'attr') ?>" min="08:00" max="22:00" class="sched-input" required>
+                                        <input id="row-start-<?= $rowId ?>" type="time" name="start_time" form="<?= $editForm ?>" value="<?= esc($row['start_time'], 'attr') ?>" min="08:00" max="22:20" class="sched-input" required>
                                     </div>
                                     <div class="sched-item-field">
                                         <label for="row-end-<?= $rowId ?>">結束時間</label>
-                                        <input id="row-end-<?= $rowId ?>" type="time" name="end_time" form="<?= $editForm ?>" value="<?= esc($row['end_time'], 'attr') ?>" min="08:00" max="22:00" class="sched-input" required>
+                                        <input id="row-end-<?= $rowId ?>" type="time" name="end_time" form="<?= $editForm ?>" value="<?= esc($row['end_time'], 'attr') ?>" min="08:00" max="22:20" class="sched-input" required>
                                     </div>
                                     <?php if ($isAdmin): ?>
                                         <div class="sched-item-field">

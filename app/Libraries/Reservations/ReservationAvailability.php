@@ -53,8 +53,20 @@ class ReservationAvailability
      */
     public function roomConflictMessages(int $roomId, string $date, string $start, string $end, ?int $ignoreId = null): array
     {
+        return $this->roomProblems($roomId, $date, $start, $end, $ignoreId)[0];
+    }
+
+    /**
+     * 同上，另外回傳原因代碼（room_booked、course_conflict），給操作紀錄分類。
+     *
+     * @return array{0: list<string>, 1: list<string>}
+     */
+    public function roomProblems(int $roomId, string $date, string $start, string $end, ?int $ignoreId = null): array
+    {
         $messages = [];
+        $reasons  = [];
         foreach ($this->conflictingReservations($roomId, $date, $start, $end, $ignoreId) as $row) {
+            $reasons['room_booked'] = true;
             $messages[] = sprintf(
                 '%s %s–%s 已有人預約（%s）。',
                 $date,
@@ -64,6 +76,7 @@ class ReservationAvailability
             );
         }
         foreach ($this->schedules->overlapping($roomId, $date, $start, $end) as $row) {
+            $reasons['course_conflict'] = true;
             $messages[] = sprintf(
                 '%s %s–%s 是課程「%s」的上課時間。',
                 $date,
@@ -73,7 +86,64 @@ class ReservationAvailability
             );
         }
 
-        return $messages;
+        return [$messages, array_keys($reasons)];
+    }
+
+    /**
+     * 預約表單「先選時段、再選教室」用：指定時段每間教室能不能借。
+     * 只回傳狀態與時間，不透露是誰預約、用途是什麼；課程名稱和週視圖一樣公開。
+     *
+     * @param list<int> $roomIds
+     *
+     * @return array<int, array{state: string, text: string}> state 是 free、booked、course
+     */
+    public function roomStates(array $roomIds, string $date, string $start, string $end): array
+    {
+        $booked = [];
+        if ($roomIds !== []) {
+            $rows = $this->db->table('reservations')
+                ->select('room_id, start_time, end_time')
+                ->whereIn('room_id', $roomIds)
+                ->where('date', $date)
+                ->whereIn('status', ReservationModel::ACTIVE_STATUSES)
+                ->where('start_time <', TimeSlot::normalize($end))
+                ->where('end_time >', TimeSlot::normalize($start))
+                ->orderBy('start_time')
+                ->get()->getResultArray();
+            foreach ($rows as $row) {
+                $booked[(int) $row['room_id']] ??= $row;
+            }
+        }
+
+        $states = [];
+        foreach ($roomIds as $id) {
+            $course = $this->schedules->overlapping($id, $date, $start, $end)[0] ?? null;
+            if ($course !== null) {
+                $states[$id] = ['state' => 'course', 'text' => sprintf('上課中：%s（%s–%s）', $course['course_name'], TimeSlot::short(TimeSlot::normalize((string) $course['start_time'])), TimeSlot::short(TimeSlot::normalize((string) $course['end_time'])))];
+            } elseif (isset($booked[$id])) {
+                $states[$id] = ['state' => 'booked', 'text' => sprintf('已有人預約（%s–%s）', TimeSlot::short((string) $booked[$id]['start_time']), TimeSlot::short((string) $booked[$id]['end_time']))];
+            } else {
+                $states[$id] = ['state' => 'free', 'text' => '可借'];
+            }
+        }
+
+        return $states;
+    }
+
+    /**
+     * 指定時段每項物品還剩幾個（庫存減掉同時段已借出的）。
+     *
+     * @return array<int, int> 物品 ID => 剩餘數量
+     */
+    public function itemsLeft(string $date, string $start, string $end): array
+    {
+        $booked = $this->bookedItemQuantities($date, $start, $end);
+        $left   = [];
+        foreach ($this->db->table('items')->select('id, quantity')->get()->getResultArray() as $item) {
+            $left[(int) $item['id']] = max((int) $item['quantity'] - ($booked[(int) $item['id']] ?? 0), 0);
+        }
+
+        return $left;
     }
 
     /**

@@ -44,6 +44,9 @@ class Database extends Config
         'port'         => 3306,
         'numberNative' => false,
         'foundRows'    => false,
+        // 只有 SQLite 用得到（.env 用 SQLite 時）：遇到別人正在寫入，最多等 5 秒再報錯。
+        // 這一項要先寫在這裡，.env 的 database.default.busyTimeout 才會生效。MySQL 會忽略。
+        'busyTimeout'  => 5000,
         'dateFormat'   => [
             'date'     => 'Y-m-d',
             'datetime' => 'Y-m-d H:i:s',
