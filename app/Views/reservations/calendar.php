@@ -4,31 +4,38 @@
 <?= $this->section('head') ?>
 <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
 <?= $this->endSection() ?>
-<?= $this->section('hero') ?>
-<div>
-    <p class="crumb">預約借用 ／ 教室週視圖</p>
+<?= $this->section('heading') ?>
     <h1><?= $rooms === [] ? '教室週視圖' : esc($rooms[$roomId]['label']) . ' 的一週' ?></h1>
-    <p class="lead-text">看一間教室整週的使用狀況。點空白的時段，就會帶到預約表單。</p>
-</div>
-<?php if ($rooms !== []): ?><a class="btn btn-hero" href="<?= site_url('reservations/new?room_id=' . $roomId) ?>">＋ 預約這間</a><?php endif ?>
+    <p>看一間教室整週的使用狀況。點空白的時段，就會帶到預約表單。</p>
+<?= $this->endSection() ?>
+<?= $this->section('actions') ?>
+    <?php if ($rooms !== []): ?><a class="rsv-btn" href="<?= esc(site_url('reservations/new?room_id=' . $roomId), 'attr') ?>">預約這間</a><?php endif ?>
 <?= $this->endSection() ?>
 <?= $this->section('content') ?>
 <?php if ($rooms === []): ?>
-    <div class="rsv-panel rsv-empty"><p>目前還沒有教室資料。</p></div>
+    <div class="rsv-empty"><p>目前還沒有教室資料。</p></div>
 <?php else: ?>
-<nav class="room-grid mb-4" aria-label="選擇教室">
-    <?php foreach ($rooms as $id => $room): ?>
-        <?= view('reservations/_room_card', ['room' => $room, 'href' => site_url('reservations/calendar?room_id=' . (int) $id), 'current' => $id === $roomId]) ?>
-    <?php endforeach ?>
-</nav>
-<div class="rsv-legend mb-2">
-    <span><i class="rsv-swatch ev-pending"></i>待審核</span>
-    <span><i class="rsv-swatch ev-approved"></i>已核准</span>
-    <span><i class="rsv-swatch ev-checked_out"></i>已領用</span>
-    <span><i class="rsv-swatch ev-returned"></i>已歸還</span>
-    <span><i class="rsv-swatch ev-course"></i>課程</span>
+<div class="rsv-filter">
+    <form class="floor-picker" method="get" action="<?= esc(site_url('reservations/calendar'), 'attr') ?>">
+        <label for="calendarRoom">教室</label>
+        <span class="floor-select-wrap">
+            <select id="calendarRoom" name="room_id">
+                <?php foreach ($rooms as $id => $room): ?>
+                    <option value="<?= (int) $id ?>" <?= $id === $roomId ? 'selected' : '' ?>><?= esc($room['label']) ?></option>
+                <?php endforeach ?>
+            </select>
+        </span>
+        <button type="submit" class="rsv-btn is-secondary" id="calendarRoomGo">查看</button>
+    </form>
+    <div class="rsv-legend" aria-label="圖例">
+        <span><i class="rsv-swatch ev-pending"></i>待審核</span>
+        <span><i class="rsv-swatch ev-approved"></i>已核准</span>
+        <span><i class="rsv-swatch ev-checked_out"></i>已領用</span>
+        <span><i class="rsv-swatch ev-returned"></i>已歸還</span>
+        <span><i class="rsv-swatch ev-course"></i>課程</span>
+    </div>
 </div>
-<div class="rsv-panel rsv-calendar"><div id="calendar"></div></div>
+<div class="rsv-card rsv-calendar"><div id="calendar"></div></div>
 <?php endif ?>
 <?= $this->endSection() ?>
 <?= $this->section('scripts') ?>
@@ -67,6 +74,9 @@ document.addEventListener('DOMContentLoaded', function () {
         },
     });
     calendar.render();
+    const picker = document.getElementById('calendarRoom');
+    picker.addEventListener('change', function () { picker.form.submit(); });
+    document.getElementById('calendarRoomGo').hidden = true;
 });
 </script>
 <?php endif ?>

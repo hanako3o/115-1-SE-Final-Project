@@ -11,41 +11,34 @@ $tabs = ['pending' => '待審核', 'approved' => '已核准', 'checked_out' => '
 ?>
 <?= $this->extend('reservations/layout') ?>
 <?= $this->section('title') ?>借用管理<?= $this->endSection() ?>
-<?= $this->section('hero') ?>
-<div>
-    <p class="crumb">預約借用 ／ 管理</p>
+<?= $this->section('heading') ?>
     <h1>借用管理</h1>
-    <p class="lead-text">審核申請，並在借用當天註記領用和歸還。</p>
-</div>
-<div class="stats">
-    <div class="stat"><b><?= $counts['pending'] ?? 0 ?></b><span>筆待審核</span></div>
-    <div class="stat"><b><?= $counts['approved'] ?? 0 ?></b><span>筆等待領用</span></div>
-    <div class="stat"><b><?= $counts['checked_out'] ?? 0 ?></b><span>筆借出未還</span></div>
-</div>
+    <p>審核申請，並在借用當天註記領用和歸還。</p>
 <?= $this->endSection() ?>
 <?= $this->section('content') ?>
-<div class="rsv-panel p-3 mb-3">
-    <form method="get" action="<?= site_url('reservations/admin') ?>" class="d-flex flex-wrap align-items-end gap-2">
-        <input type="hidden" name="status" value="<?= esc($filters['status'], 'attr') ?>">
-        <div>
-            <label class="form-label small mb-1" for="room_id">空間</label>
-            <select class="form-select" id="room_id" name="room_id">
-                <option value="0">全部空間</option>
-                <?php foreach ($rooms->options() as $id => $label): ?>
-                    <option value="<?= esc($id, 'attr') ?>" <?= $filters['room_id'] === $id ? 'selected' : '' ?>><?= esc($label) ?></option>
-                <?php endforeach ?>
-            </select>
-        </div>
-        <div>
-            <label class="form-label small mb-1" for="date">日期</label>
-            <input class="form-control" type="date" id="date" name="date" value="<?= esc($filters['date'], 'attr') ?>">
-        </div>
-        <button class="btn btn-outline-primary">套用篩選</button>
+
+<form method="get" action="<?= esc(site_url('reservations/admin'), 'attr') ?>" class="rsv-filter is-form">
+    <input type="hidden" name="status" value="<?= esc($filters['status'], 'attr') ?>">
+    <div class="rsv-field">
+        <label class="rsv-label" for="room_id">空間</label>
+        <select class="rsv-input" id="room_id" name="room_id">
+            <option value="0">全部空間</option>
+            <?php foreach ($rooms->options() as $id => $label): ?>
+                <option value="<?= esc($id, 'attr') ?>" <?= $filters['room_id'] === $id ? 'selected' : '' ?>><?= esc($label) ?></option>
+            <?php endforeach ?>
+        </select>
+    </div>
+    <div class="rsv-field">
+        <label class="rsv-label" for="date">日期</label>
+        <input class="rsv-input" type="date" id="date" name="date" value="<?= esc($filters['date'], 'attr') ?>">
+    </div>
+    <div class="rsv-filter-buttons">
+        <button class="rsv-btn is-secondary">套用篩選</button>
         <?php if ($filters['room_id'] || $filters['date']): ?>
-            <a class="btn btn-link" href="<?= site_url('reservations/admin?status=' . rawurlencode($filters['status'])) ?>">清除</a>
+            <a class="rsv-btn is-text" href="<?= esc(site_url('reservations/admin?status=' . rawurlencode($filters['status'])), 'attr') ?>">清除篩選</a>
         <?php endif ?>
-    </form>
-</div>
+    </div>
+</form>
 
 <nav class="rsv-tabs" aria-label="依狀態篩選">
     <?php foreach ($tabs as $key => $label): ?>
@@ -56,15 +49,14 @@ $tabs = ['pending' => '待審核', 'approved' => '已核准', 'checked_out' => '
 </nav>
 
 <?php if ($reservations === []): ?>
-    <div class="rsv-panel rsv-empty">
-        <p class="mb-0"><?= $filters['status'] === 'pending' ? '沒有待審核的申請，都處理完了。' : '沒有符合條件的借用。' ?></p>
+    <div class="rsv-empty">
+        <p><?= $filters['status'] === 'pending' ? '沒有待審核的申請，都處理完了。' : '沒有符合條件的借用。' ?></p>
     </div>
 <?php else: ?>
-<div class="rsv-panel">
-<div class="table-responsive">
-<table class="table rsv-table is-stack align-middle">
-    <caption class="visually-hidden">借用清單</caption>
-    <thead><tr><th scope="col">時間</th><th scope="col">空間</th><th scope="col">申請人</th><th scope="col">用途與物品</th><th scope="col">狀態</th><th scope="col" style="min-width: 17rem">處理</th></tr></thead>
+<div class="rsv-card rsv-table-card">
+<table class="rsv-table is-stack rsv-admin-table">
+    <caption class="rsv-sr">借用清單</caption>
+    <thead><tr><th scope="col">時間</th><th scope="col">空間</th><th scope="col">申請人</th><th scope="col">用途與物品</th><th scope="col">狀態</th><th scope="col" class="rsv-col-action">處理</th></tr></thead>
     <tbody>
     <?php foreach ($reservations as $r): $id = (int) $r['id']; ?>
         <tr>
@@ -80,13 +72,12 @@ $tabs = ['pending' => '待審核', 'approved' => '已核准', 'checked_out' => '
             <td><?= view('reservations/_status', ['status' => $r['status']]) ?>
                 <?php if ($r['review_comment']): ?><div class="rsv-note"><?= esc($r['review_comment']) ?></div><?php endif ?>
             </td>
-            <td><?= view('reservations/admin/_actions', ['reservation' => $r]) ?></td>
+            <td class="rsv-cell-review"><?= view('reservations/admin/_actions', ['reservation' => $r]) ?></td>
         </tr>
     <?php endforeach ?>
     </tbody>
 </table>
 </div>
-</div>
-<?php if (count($reservations) >= 200): ?><p class="rsv-sub mt-2">只顯示前 200 筆，請用篩選縮小範圍。</p><?php endif ?>
+<?php if (count($reservations) >= 200): ?><p class="rsv-hint">只顯示前 200 筆，請用篩選縮小範圍。</p><?php endif ?>
 <?php endif ?>
 <?= $this->endSection() ?>

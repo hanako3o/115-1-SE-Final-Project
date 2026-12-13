@@ -322,10 +322,10 @@ final class ReservationsTest extends CIUnitTestCase
 
         $pages = [
             [$this->member, 'reservations', '&lt;script&gt;alert(1)&lt;/script&gt;'],
-            [$this->member, 'reservations/new', '<span class="code">M101</span>'],
+            [$this->member, 'reservations/new', '<span class="rsv-room-code">M101</span>'],
             [$this->member, 'reservations/calendar', 'timeGridWeek'],
             [$this->admin, 'reservations/admin', '&lt;script&gt;alert(1)&lt;/script&gt;'],
-            [$this->admin, 'reservations/items', 'action="' . site_url('reservations/items/1') . '"'],
+            [$this->admin, 'reservations/items', 'action="' . esc(site_url('reservations/items/1'), 'attr') . '"'],
         ];
         foreach ($pages as [$user, $path, $expected]) {
             $result = $this->actingAs($user)->get($path);

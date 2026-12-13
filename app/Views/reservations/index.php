@@ -9,10 +9,9 @@ $weekday  = static fn (string $date) => '週' . ['日', '一', '二', '三', '�
 
 $table = static function (array $rows, string $caption) use ($items, $rooms, $weekday): string {
     ob_start(); ?>
-    <div class="table-responsive">
-    <table class="table rsv-table is-stack align-middle">
-        <caption class="visually-hidden"><?= esc($caption) ?></caption>
-        <thead><tr><th scope="col">時間</th><th scope="col">空間</th><th scope="col">用途與物品</th><th scope="col">狀態</th><th scope="col"><span class="visually-hidden">操作</span></th></tr></thead>
+    <table class="rsv-table is-stack">
+        <caption class="rsv-sr"><?= esc($caption) ?></caption>
+        <thead><tr><th scope="col">時間</th><th scope="col">空間</th><th scope="col">用途與物品</th><th scope="col">狀態</th><th scope="col"><span class="rsv-sr">操作</span></th></tr></thead>
         <tbody>
         <?php foreach ($rows as $r): ?>
             <tr>
@@ -26,11 +25,11 @@ $table = static function (array $rows, string $caption) use ($items, $rooms, $we
                 <td><?= view('reservations/_status', ['status' => $r['status']]) ?>
                     <?php if ($r['review_comment']): ?><div class="rsv-note">審核意見：<?= esc($r['review_comment']) ?></div><?php endif ?>
                 </td>
-                <td class="text-end">
+                <td class="rsv-cell-action">
                     <?php if ($r['status'] === 'pending'): ?>
                         <form method="post" action="<?= site_url('reservations/' . $r['id'] . '/cancel') ?>" onsubmit="return confirm('確定要取消這筆預約嗎？');">
                             <?= csrf_field() ?>
-                            <button class="btn btn-outline-danger btn-sm">取消預約</button>
+                            <button class="rsv-btn is-danger is-small">取消預約</button>
                         </form>
                     <?php endif ?>
                 </td>
@@ -38,44 +37,36 @@ $table = static function (array $rows, string $caption) use ($items, $rooms, $we
         <?php endforeach ?>
         </tbody>
     </table>
-    </div>
     <?php return ob_get_clean();
 };
 ?>
 <?= $this->extend('reservations/layout') ?>
 <?= $this->section('title') ?>我的借用紀錄<?= $this->endSection() ?>
-<?= $this->section('hero') ?>
-<div>
-    <p class="crumb">預約借用 ／ 我的借用紀錄</p>
+<?= $this->section('heading') ?>
     <h1>我的借用紀錄</h1>
-    <p class="lead-text">待審核的預約可以在這裡取消；審核結果和管理員的意見也會顯示在這裡。</p>
-</div>
-<div class="d-flex flex-wrap align-items-end gap-3">
-    <div class="stats">
-        <div class="stat"><b><?= count($upcoming) ?></b><span>筆接下來的預約</span></div>
-        <div class="stat"><b><?= count(array_filter($reservations, static fn ($r) => $r['status'] === 'pending')) ?></b><span>筆等待審核</span></div>
-    </div>
-    <a class="btn btn-hero" href="<?= site_url('reservations/new') ?>">＋ 預約空間</a>
-</div>
+    <p>接下來 <?= count($upcoming) ?> 筆預約，其中 <?= count(array_filter($reservations, static fn ($r) => $r['status'] === 'pending')) ?> 筆等待審核。待審核的可以在這裡取消，審核結果和管理員意見也會顯示在這裡。</p>
+<?= $this->endSection() ?>
+<?= $this->section('actions') ?>
+    <a class="rsv-btn" href="<?= esc(site_url('reservations/new'), 'attr') ?>">預約空間</a>
 <?= $this->endSection() ?>
 <?= $this->section('content') ?>
 
 <?php if ($reservations === []): ?>
-    <div class="rsv-panel rsv-empty">
+    <div class="rsv-empty">
         <p>你還沒有借用紀錄。</p>
-        <a class="btn btn-primary" href="<?= site_url('reservations/new') ?>">預約第一個空間</a>
+        <a class="rsv-btn" href="<?= esc(site_url('reservations/new'), 'attr') ?>">預約第一個空間</a>
     </div>
 <?php else: ?>
-    <h2 class="rsv-section-title">接下來的預約</h2>
+    <h2 class="rsv-section-title is-block">接下來的預約</h2>
     <?php if ($upcoming === []): ?>
-        <div class="rsv-panel rsv-empty mb-4"><p class="mb-0">目前沒有接下來的預約。</p></div>
+        <div class="rsv-empty"><p>目前沒有接下來的預約。</p></div>
     <?php else: ?>
-        <div class="rsv-panel mb-4"><?= $table($upcoming, '接下來的預約') ?></div>
+        <div class="rsv-card rsv-table-card"><?= $table($upcoming, '接下來的預約') ?></div>
     <?php endif ?>
 
     <?php if ($history !== []): ?>
-        <h2 class="rsv-section-title">過去和已結束的</h2>
-        <div class="rsv-panel"><?= $table($history, '過去和已結束的預約') ?></div>
+        <h2 class="rsv-section-title is-block">過去和已結束的</h2>
+        <div class="rsv-card rsv-table-card"><?= $table($history, '過去和已結束的預約') ?></div>
     <?php endif ?>
 <?php endif ?>
 <?= $this->endSection() ?>
