@@ -160,6 +160,13 @@
             updateSummary();
         }));
         input.addEventListener('input', updateSummary);
+        // 直接打字：離開欄位時修正成 0 到剩餘數量之間的整數（負數、超過、小數、空白）
+        input.addEventListener('change', () => {
+            const max = parseInt(input.max, 10);
+            const v = Math.floor(Number(input.value));
+            input.value = String(Number.isFinite(v) ? Math.max(0, Math.min(max, v)) : 0);
+            updateSummary();
+        });
     });
 
     // ---------- 摘要與鎖定 ----------

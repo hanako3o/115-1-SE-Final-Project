@@ -34,12 +34,12 @@ class Admin extends BaseController
 
     public function index(): string
     {
-        $status = (string) ($this->request->getGet('status') ?? 'pending');
+        $status = is_string($v = $this->request->getGet('status')) ? $v : 'pending';   // 網址被改成陣列時用預設值
         if ($status !== 'all' && ! array_key_exists($status, ReservationModel::STATUS_LABELS)) {
             $status = 'pending';
         }
         $roomId = TimeSlot::positiveInt($this->request->getGet('room_id'));
-        $date   = (string) ($this->request->getGet('date') ?? '');
+        $date   = is_string($v = $this->request->getGet('date')) ? $v : '';
         if ($date !== '' && ! TimeSlot::isValidDate($date)) {
             $date = '';   // 格式不對就當作沒篩選
         }

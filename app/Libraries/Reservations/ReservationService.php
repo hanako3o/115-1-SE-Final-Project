@@ -69,7 +69,7 @@ class ReservationService
     public function create(int $userId, array $input, ?string $ip = null): int
     {
         try {
-            return $this->tryCreate($userId, $input, $ip);
+            return $this->oneAtATime(fn (): int => $this->tryCreate($userId, $input, $ip));
         } catch (ReservationException $e) {
             // 被擋下的申請：只記原因、教室、時段，不記使用者填的用途
             $this->audit->record($this->snapshot(self::inputSnapshot($input)) + [
@@ -86,6 +86,37 @@ class ReservationService
         }
     }
 
+    /**
+     * 送出預約排隊一個一個處理（檔案鎖）。
+     *
+     * 不排隊時兩個人同時搶同一間、同一節：兩邊都先查到「沒人借」再寫入。
+     * MySQL 會兩筆都成功（重複借出）；SQLite 會互相卡住，其中一方 500「database is locked」
+     * （2026-12-13 用兩個伺服器同時送出 24 輪實測：24 輪都有一方 500）。
+     * 只鎖送出預約這一步，查詢、審核不受影響。部署成多台伺服器時要改用資料庫的鎖。
+     *
+     * @template T
+     *
+     * @param callable(): T $work
+     *
+     * @return T
+     */
+    private function oneAtATime(callable $work)
+    {
+        $handle = @fopen(WRITEPATH . 'reservations-booking.lock', 'c');
+        if ($handle === false) {
+            return $work();
+        }
+
+        try {
+            flock($handle, LOCK_EX);
+
+            return $work();
+        } finally {
+            flock($handle, LOCK_UN);
+            fclose($handle);
+        }
+    }
+
     private function tryCreate(int $userId, array $input, ?string $ip): int
     {
         [$data, $wanted] = $this->validateRequest($input);
@@ -96,6 +127,9 @@ class ReservationService
 
         $now = TimeSlot::now()->toDateTimeString();
         $this->db->transException(true)->transStart();
+        // SQLite：交易先讀後寫時，遇到別人正在寫入不會等，直接「database is locked」。
+        // 先做一個不改任何資料的寫入，一開始就拿到寫入權（等同 BEGIN IMMEDIATE），之後才查空位。
+        $this->db->table('reservations')->where('id', 0)->update(['updated_at' => $now]);
 
         [$roomMessages, $reasons] = $this->availability->roomProblems($data['room_id'], $data['date'], $data['start_time'], $data['end_time']);
         $stockMessages            = $this->availability->stockShortageMessages($wanted, $data['date'], $data['start_time'], $data['end_time']);
@@ -288,7 +322,7 @@ class ReservationService
         array_push($errors, ...array_values($problems));
         array_push($reasons, ...array_keys($problems));
 
-        $purpose = trim((string) ($input['purpose'] ?? ''));
+        $purpose = is_string($input['purpose'] ?? null) ? trim($input['purpose']) : '';   // 被改成陣列時當作沒填
         if ($purpose === '') {
             $errors[]  = '請填寫用途。';
             $reasons[] = 'invalid_input';

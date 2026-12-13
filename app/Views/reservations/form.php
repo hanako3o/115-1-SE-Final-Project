@@ -1,10 +1,16 @@
 <?php
 use App\Libraries\Reservations\TimeSlot;
 
-$roomId    = (int) old('room_id', $prefill['room_id'], false);
-$startPeriod = old('start_period', $prefill['start_period'], false);
-$endPeriod   = old('end_period', $startPeriod, false);   // 帶進來時預設只借一節
-$oldItems  = (array) old('items', [], false);
+// 上次送出的值只收文字：有人把欄位改成陣列送出時，帶回來會讓這頁壞掉（Array to string）
+$oldValue = static function (string $key, $default) {
+    $value = old($key, $default, false);
+
+    return is_scalar($value) ? $value : $default;
+};
+$roomId      = (int) $oldValue('room_id', $prefill['room_id']);
+$startPeriod = $oldValue('start_period', $prefill['start_period']);
+$endPeriod   = $oldValue('end_period', $startPeriod);   // 帶進來時預設只借一節
+$oldItems    = array_filter((array) old('items', [], false), 'is_scalar');
 $now       = TimeSlot::now();
 ?>
 <?= $this->extend('reservations/layout') ?>
@@ -31,7 +37,7 @@ $now       = TimeSlot::now();
                 <input class="rsv-input" type="date" id="date" name="date" required
                        min="<?= esc($now->toDateString(), 'attr') ?>"
                        max="<?= esc($now->addDays(TimeSlot::MAX_DAYS_AHEAD)->toDateString(), 'attr') ?>"
-                       value="<?= esc(old('date', $prefill['date'], false), 'attr') ?>">
+                       value="<?= esc((string) $oldValue('date', $prefill['date']), 'attr') ?>">
             </div>
             <p class="rsv-hint" id="slotHint">每格是一節課，例如 b 節是 09:10–10:00。點一格借一節；再點後面的格子可以連續借好幾節，中間的下課時間也算在內。</p>
             <div class="slot-strip" id="slotStrip" role="group" aria-label="節次" aria-describedby="slotHint">
@@ -91,7 +97,7 @@ $now       = TimeSlot::now();
                 <div class="rsv-field">
                     <label class="rsv-label" for="purpose">用途</label>
                     <input class="rsv-input" id="purpose" name="purpose" maxlength="200" required aria-describedby="purposeHint"
-                           placeholder="例如：專題小組討論" value="<?= esc(old('purpose', '', false), 'attr') ?>">
+                           placeholder="例如：專題小組討論" value="<?= esc((string) $oldValue('purpose', ''), 'attr') ?>">
                     <span class="rsv-hint" id="purposeHint">管理員審核時會看到，最多 200 字。</span>
                 </div>
 

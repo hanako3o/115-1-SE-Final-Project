@@ -209,6 +209,32 @@ final class ReservationsTest extends CIUnitTestCase
         $this->seeNumRecords(0, 'reservations', []);
     }
 
+    /** 有人把欄位改成陣列送出：要被擋下，而且帶回表單的舊值不能讓頁面壞掉（之前會 500） */
+    public function testArrayInputIsRejectedAndFormStillRenders(): void
+    {
+        foreach (['room_id', 'date', 'start_period', 'end_period', 'purpose'] as $field) {
+            try {
+                $this->book($this->member, [$field => ['a', 'b']]);
+                $this->fail('應該被擋下：' . $field);
+            } catch (\App\Libraries\Reservations\ReservationException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $this->seeNumRecords(0, 'reservations', []);
+
+        $old = ['get' => [], 'post' => [
+            'room_id' => ['1'], 'date' => ['x'], 'start_period' => ['a'], 'end_period' => ['b'], 'purpose' => ['p'], 'items' => [1 => ['2']],
+        ]];
+        $result = $this->actingAs($this->member)->withSession(['_ci_old_input' => $old])->get('reservations/new');
+        $result->assertOK();
+        $result->assertSee('選日期和時段');
+
+        $old = ['get' => [], 'post' => ['name' => ['x'], 'quantity' => ['1']]];
+        $this->actingAs($this->admin)->withSession(['_ci_old_input' => $old])->get('reservations/items')->assertOK();
+
+        $this->actingAs($this->admin)->get('reservations/admin', ['status' => ['x'], 'date' => ['y']])->assertOK();
+    }
+
     public function testItemStockIsSharedAcrossRooms(): void
     {
         $this->book($this->member, ['items' => [1 => 2]]);

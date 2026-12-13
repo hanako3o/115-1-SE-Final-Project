@@ -36,11 +36,11 @@
         <h2 class="rsv-section-title" id="itemNewTitle">新增物品</h2>
         <div class="rsv-field">
             <label class="rsv-label" for="name">物品名稱</label>
-            <input class="rsv-input" id="name" name="name" maxlength="50" required placeholder="例如：雷射筆" value="<?= esc(old('name', '', false), 'attr') ?>">
+            <input class="rsv-input" id="name" name="name" maxlength="50" required placeholder="例如：雷射筆" value="<?= esc(is_scalar($v = old('name', '', false)) ? (string) $v : '', 'attr') ?>">
         </div>
         <div class="rsv-field">
             <label class="rsv-label" for="quantity">庫存數量</label>
-            <input class="rsv-input" type="number" id="quantity" name="quantity" min="0" max="999" required value="<?= esc(old('quantity', '1', false), 'attr') ?>">
+            <input class="rsv-input" type="number" id="quantity" name="quantity" min="0" max="999" required value="<?= esc(is_scalar($v = old('quantity', '1', false)) ? (string) $v : '1', 'attr') ?>">
         </div>
         <button class="rsv-btn">新增物品</button>
     </form>
