@@ -2,7 +2,7 @@
 <?= $this->section('title') ?>帳號管理<?= $this->endSection() ?>
 <?= $this->section('content') ?>
 <div class="page-heading">
-    <a class="back-link" href="<?= esc(site_url('account'), 'attr') ?>">返回會員頁</a>
+    <a class="back-link" href="<?= esc(site_url('account'), 'attr') ?>">返回<?= esc(App\Libraries\AccountHome::label()) ?></a>
     <h1>帳號管理</h1>
 </div>
 <?php if (session('message')): ?><p class="account-notice" role="status"><?= esc(session('message')) ?></p><?php endif ?>

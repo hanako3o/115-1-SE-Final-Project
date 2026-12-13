@@ -18,7 +18,7 @@
                 <a href="<?= esc(site_url('reservations'), 'attr') ?>">預約借用</a>
                 <a href="<?= esc(url_to('schedules'), 'attr') ?>">志願排課</a>
                 <?php if (auth()->loggedIn()): ?>
-                    <a href="<?= esc(site_url('account'), 'attr') ?>">會員頁</a>
+                    <a href="<?= esc(site_url('account'), 'attr') ?>"><?= esc(App\Libraries\AccountHome::label()) ?></a>
                     <a class="site-session" href="<?= esc(url_to('logout'), 'attr') ?>">登出</a>
                 <?php else: ?>
                     <a href="<?= esc(url_to('register'), 'attr') ?>">申請一般帳號</a>

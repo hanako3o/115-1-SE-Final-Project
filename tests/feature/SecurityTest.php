@@ -28,6 +28,7 @@ final class SecurityTest extends CIUnitTestCase
         parent::setUp();
         // 頻率限制的計數存在快取。每個測試的快取是新的假快取，但 throttler 是共用實例、還抓著舊的，要重建
         \Config\Services::resetSingle('throttler');
+        \Config\Services::throttler()->setTestTime(time());
     }
 
     private function postForm(string $path, array $data)

@@ -2,7 +2,7 @@
 <?= $this->section('title') ?>教室管理<?= $this->endSection() ?>
 <?= $this->section('content') ?>
     <div class="page-heading">
-        <a class="back-link" href="<?= esc(site_url('account'), 'attr') ?>">返回會員頁</a>
+        <a class="back-link" href="<?= esc(site_url('account'), 'attr') ?>">返回<?= esc(App\Libraries\AccountHome::label()) ?></a>
         <h1>教室管理</h1>
     </div>
 

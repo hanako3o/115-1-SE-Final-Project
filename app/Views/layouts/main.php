@@ -66,7 +66,7 @@
             <a href="<?= site_url('spaces') ?>" class="<?= url_is('spaces*') ? 'active' : '' ?>">查詢教室</a>
             <a href="<?= site_url('reservations') ?>" class="<?= url_is('reservations*') ? 'active' : '' ?>">預約借用</a>
             <a href="<?= site_url('scheduling') ?>" class="<?= url_is('scheduling*') ? 'active' : '' ?>">志願排課</a>
-            <a href="<?= site_url('account') ?>" class="<?= url_is('account*') ? 'active' : '' ?>">會員頁</a>
+            <a href="<?= site_url('account') ?>" class="<?= url_is('account*') ? 'active' : '' ?>"><?= esc(App\Libraries\AccountHome::label()) ?></a>
             <a href="<?= site_url('logout') ?>">登出</a>
         </div>
     </nav>

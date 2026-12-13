@@ -40,6 +40,7 @@ final class ReservationsTest extends CIUnitTestCase
         parent::setUp();
         // 頻率限制的計數存在快取。每個測試的快取是新的假快取，但 throttler 是共用實例、還抓著舊的，要重建
         \Config\Services::resetSingle('throttler');
+        \Config\Services::throttler()->setTestTime(time());   // 固定時間：電腦慢時額度才不會在測試途中補回來
 
         $forge = \Config\Database::forge($this->DBGroup);
         // tableExists(..., false) 在 SQLite 不會加表名前綴，所以清快取後用預設的寫法查
