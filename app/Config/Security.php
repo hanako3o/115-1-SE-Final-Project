@@ -82,5 +82,7 @@ class Security extends BaseConfig
      *
      * @see https://codeigniter4.github.io/userguide/libraries/security.html#redirection-on-failure
      */
-    public bool $redirect = (ENVIRONMENT === 'production');
+    // 驗證失敗（開兩個分頁、按上一頁再送出、頁面放太久）時導回原頁顯示「頁面已過期」，
+    // 不顯示錯誤頁；開發模式也一樣。訊息在 app/Language/en/Security.php。
+    public bool $redirect = true;
 }
