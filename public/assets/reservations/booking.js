@@ -8,8 +8,8 @@
 
     const $ = (sel) => form.querySelector(sel);
     const date = $('#date');
-    const startSel = $('#start_hour');
-    const endSel = $('#end_hour');
+    const startSel = $('#start_period');
+    const endSel = $('#end_period');
     const slots = Array.from(form.querySelectorAll('.slot'));
     const slotMessage = $('#slotMessage');
     const roomFields = $('#roomFields');
@@ -24,60 +24,61 @@
     const roomRadios = Array.from(form.querySelectorAll('input[name="room_id"]'));
     const itemRows = Array.from(form.querySelectorAll('.rsv-item-list li'));
     const today = form.dataset.today;
-    const nowHour = parseInt(form.dataset.nowHour, 10);
+    const nowTime = form.dataset.now;   // 'HH:MM'，台北時間
+    // 節次：[{ code, start: 'HH:MM', end: 'HH:MM' }]，順序同時段條
+    const periods = slots.map((b) => ({ code: b.dataset.period, start: b.dataset.start, end: b.dataset.end }));
+    const indexOf = (code) => periods.findIndex((p) => p.code === code);
 
-    const pad = (n) => String(n).padStart(2, '0');
     const checkedRoom = () => roomRadios.find((r) => r.checked) || null;
     let roomStates = null;   // { 房間ID: { state, text } }；null 表示還沒查到
     let loadToken = 0;
     let wantedRoom = checkedRoom() ? checkedRoom().value : null;   // 從空間頁、週視圖帶進來的教室
 
+    // 選到的節次（含頭含尾，用時段條上的順序表示）
     function selection() {
-        const s = parseInt(startSel.value, 10);
-        const e = parseInt(endSel.value, 10);
-        return Number.isFinite(s) && Number.isFinite(e) && e > s ? { s, e } : null;
+        const s = indexOf(startSel.value);
+        const e = indexOf(endSel.value);
+        return s >= 0 && e >= s ? { s, e } : null;
     }
 
-    const isPast = (h) => date.value === today && h <= nowHour;
+    const isPast = (i) => date.value === today && periods[i].start <= nowTime;
 
     // ---------- ① 時段條 ----------
     function renderSlots() {
         const sel = selection();
-        slots.forEach((btn) => {
-            const h = parseInt(btn.dataset.hour, 10);
-            const past = isPast(h);
-            const picked = !!sel && h >= sel.s && h < sel.e && !past;
+        slots.forEach((btn, i) => {
+            const past = isPast(i);
+            const picked = !!sel && i >= sel.s && i <= sel.e && !past;
             btn.classList.toggle('is-past', past);
             btn.classList.toggle('is-picked', picked);
             btn.disabled = past;
             btn.setAttribute('aria-pressed', picked ? 'true' : 'false');
+            // 畫面上只顯示時間；狀態用顏色表示（已選深藍、已過灰色加刪除線），報讀軟體另外念出狀態
             const label = past ? '已過' : (picked ? '已選' : '可選');
-            btn.querySelector('.s').textContent = label;
-            btn.setAttribute('aria-label', `${pad(h)}:00 到 ${pad(h + 1)}:00，${label}`);
+            btn.setAttribute('aria-label', `${periods[i].code} 節，${periods[i].start} 到 ${periods[i].end}，${label}`);
         });
     }
 
     function setSelection(s, e) {
-        startSel.value = String(s);
-        endSel.value = String(e);
+        startSel.value = periods[s].code;
+        endSel.value = periods[e].code;
         changed();
     }
 
-    slots.forEach((btn) => btn.addEventListener('click', () => {
-        const h = parseInt(btn.dataset.hour, 10);
+    slots.forEach((btn, i) => btn.addEventListener('click', () => {
         const sel = selection();
-        if (sel && h >= sel.s && h + 1 > sel.e) {
-            setSelection(sel.s, h + 1);            // 往後延長
-        } else if (sel && h === sel.e - 1 && sel.e - sel.s > 1) {
-            setSelection(sel.s, h);                 // 點最後一格：縮短一小時
+        if (sel && i > sel.e) {
+            setSelection(sel.s, i);                 // 往後連續借到這一節
+        } else if (sel && i === sel.e && sel.e > sel.s) {
+            setSelection(sel.s, i - 1);             // 點最後一節：少借一節
         } else {
-            setSelection(h, h + 1);                 // 重新選
+            setSelection(i, i);                     // 重新選
         }
     }));
 
     startSel.addEventListener('change', () => {
-        if (startSel.value !== '' && (endSel.value === '' || parseInt(endSel.value, 10) <= parseInt(startSel.value, 10))) {
-            endSel.value = String(parseInt(startSel.value, 10) + 1);
+        if (startSel.value !== '' && (endSel.value === '' || indexOf(endSel.value) < indexOf(startSel.value))) {
+            endSel.value = startSel.value;
         }
         changed();
     });
@@ -169,10 +170,17 @@
         updateSummary();
     }
 
+    function periodText(sel) {
+        const a = periods[sel.s];
+        const b = periods[sel.e];
+        const codes = sel.s === sel.e ? `${a.code} 節` : `${a.code}–${b.code} 節`;
+        return `${codes}（${a.start}–${b.end}，${sel.e - sel.s + 1} 節）`;
+    }
+
     function updateSummary() {
         const sel = selection();
         fill('sumDate', date.value ? formatDate(date.value) : '', '還沒選');
-        fill('sumTime', sel ? `${pad(sel.s)}:00–${pad(sel.e)}:00（${sel.e - sel.s} 小時）` : '', '還沒選');
+        fill('sumTime', sel ? periodText(sel) : '', '還沒選');
         fill('sumRoom', checkedRoom() ? checkedRoom().dataset.label : '', '還沒選');
         const items = Array.from(form.querySelectorAll('.stepper input'))
             .filter((i) => !i.disabled && parseInt(i.value, 10) > 0)
@@ -209,7 +217,7 @@
             return;
         }
         if (isPast(sel.s)) {
-            slotMessage.textContent = '這個時段已經開始或過去了，請換一段。';
+            slotMessage.textContent = '這一節已經開始或過去了，請換一節。';
             update();
             return;
         }
@@ -218,7 +226,7 @@
         slotMessage.classList.add('is-info');
         slotMessage.textContent = '正在查這個時段哪些教室可以借…';
         update();
-        const url = `${form.dataset.availabilityUrl}?date=${encodeURIComponent(date.value)}&start_hour=${sel.s}&end_hour=${sel.e}`;
+        const url = `${form.dataset.availabilityUrl}?date=${encodeURIComponent(date.value)}&start_period=${periods[sel.s].code}&end_period=${periods[sel.e].code}`;
         try {
             const res = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
             if (token !== loadToken) return;

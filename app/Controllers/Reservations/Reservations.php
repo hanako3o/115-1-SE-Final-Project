@@ -55,7 +55,12 @@ class Reservations extends BaseController
     {
         $roomId = TimeSlot::positiveInt($this->request->getGet('room_id'));
         $date   = $this->request->getGet('date');
-        $hour   = filter_var($this->request->getGet('start_hour'), FILTER_VALIDATE_INT, ['options' => ['min_range' => TimeSlot::OPEN_HOUR, 'max_range' => TimeSlot::CLOSE_HOUR - 1]]);
+        // 帶節次（start_period=b）；舊網址帶整點（start_hour=9）時換成那個時間對應的節次
+        $period = $this->request->getGet('start_period');
+        if (! TimeSlot::isPeriod($period)) {
+            $hour   = filter_var($this->request->getGet('start_hour'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 23]]);
+            $period = $hour === false ? null : TimeSlot::periodAt(sprintf('%02d:00', $hour));
+        }
 
         return view('reservations/form', [
             'rooms'   => (new RoomDirectory())->details(),
@@ -63,7 +68,7 @@ class Reservations extends BaseController
             'prefill' => [
                 'room_id'    => $roomId,
                 'date'       => TimeSlot::isValidDate($date) ? $date : '',
-                'start_hour' => $hour === false ? null : $hour,
+                'start_period' => $period,
             ],
         ]);
     }
@@ -73,7 +78,7 @@ class Reservations extends BaseController
         try {
             (new ReservationService())->create(
                 (int) auth()->id(),
-                (array) $this->request->getPost(['room_id', 'date', 'start_hour', 'end_hour', 'purpose', 'items']),
+                (array) $this->request->getPost(['room_id', 'date', 'start_period', 'end_period', 'purpose', 'items']),
                 $this->request->getIPAddress(),
             );
         } catch (ReservationException $e) {
@@ -113,15 +118,15 @@ class Reservations extends BaseController
     {
         [$window, $problems] = TimeSlot::checkWindow(
             $this->request->getGet('date'),
-            $this->request->getGet('start_hour'),
-            $this->request->getGet('end_hour'),
+            $this->request->getGet('start_period'),
+            $this->request->getGet('end_period'),
         );
         if ($window === null) {
             return $this->response->setStatusCode(400)->setJSON(['error' => implode(' ', $problems), 'reasons' => array_keys($problems)]);
         }
 
-        $start = TimeSlot::hourToTime($window['start']);
-        $end   = TimeSlot::hourToTime($window['end']);
+        $start = $window['start'];
+        $end   = $window['end'];
         $check = new ReservationAvailability();
 
         return $this->response->setJSON([

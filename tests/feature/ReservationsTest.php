@@ -94,7 +94,7 @@ final class ReservationsTest extends CIUnitTestCase
 
     private function form(array $overrides = []): array
     {
-        return array_merge(['room_id' => 1, 'date' => $this->date, 'start_hour' => 9, 'end_hour' => 11, 'purpose' => '專題討論', 'items' => []], $overrides);
+        return array_merge(['room_id' => 1, 'date' => $this->date, 'start_period' => 'b', 'end_period' => 'c', 'purpose' => '專題討論', 'items' => []], $overrides);
     }
 
     private function book(User $user, array $overrides = []): int
@@ -155,7 +155,7 @@ final class ReservationsTest extends CIUnitTestCase
         $result = $this->actingAs($this->member)->post('reservations', $this->form(['items' => [1 => 1]]));
 
         $result->assertRedirectTo(site_url('reservations'));
-        $this->seeInDatabase('reservations', ['user_id' => $this->member->id, 'room_id' => 1, 'start_time' => '09:00:00', 'status' => 'pending']);
+        $this->seeInDatabase('reservations', ['user_id' => $this->member->id, 'room_id' => 1, 'start_time' => '09:10:00', 'end_time' => '11:00:00', 'status' => 'pending']);
         $this->seeInDatabase('reservation_items', ['item_id' => 1, 'qty' => 1]);
         $this->seeInDatabase('reservation_logs', ['action' => 'created', 'to_status' => 'pending', 'actor_id' => $this->member->id, 'ip_address' => '0.0.0.0']);
     }
@@ -172,12 +172,12 @@ final class ReservationsTest extends CIUnitTestCase
     {
         $this->book($this->member);
 
-        $result = $this->actingAs($this->other)->post('reservations', $this->form(['start_hour' => 10, 'end_hour' => 12]));
+        $result = $this->actingAs($this->other)->post('reservations', $this->form(['start_period' => 'c', 'end_period' => 'd']));   // 和 b–c 重疊 c 節
         $result->assertRedirectTo(site_url('reservations/new'));
         $this->assertStringContainsString('已有人預約', implode(' ', (array) session('errors')));
         $this->seeNumRecords(1, 'reservations', []);
 
-        $this->book($this->other, ['start_hour' => 11, 'end_hour' => 12]);
+        $this->book($this->other, ['start_period' => 'd', 'end_period' => 'd']);   // 緊接在 c 節後面
         $this->book($this->other, ['room_id' => 2]);
         $this->seeNumRecords(3, 'reservations', []);
     }
@@ -189,8 +189,9 @@ final class ReservationsTest extends CIUnitTestCase
             ['date' => TimeSlot::now()->subDays(1)->toDateString()],
             ['date' => TimeSlot::now()->addDays(TimeSlot::MAX_DAYS_AHEAD + 2)->toDateString()],
             ['date' => '2026-02-30'],
-            ['start_hour' => 7],
-            ['start_hour' => 12, 'end_hour' => 11],
+            ['start_period' => 'x'],                         // 06:10 不開放
+            ['start_period' => '9'],
+            ['start_period' => 'd', 'end_period' => 'c'],                // 結束早於開始
             ['purpose' => '   '],
             ['purpose' => str_repeat('長', 201)],
             ['items' => [1 => -1]],
@@ -219,12 +220,13 @@ final class ReservationsTest extends CIUnitTestCase
 
     public function testPendingLimitPerUser(): void
     {
+        $codes = array_keys(TimeSlot::PERIODS);
         for ($i = 0; $i < ReservationService::MAX_PENDING_PER_USER; $i++) {
-            $this->book($this->member, ['start_hour' => 8 + $i, 'end_hour' => 9 + $i]);
+            $this->book($this->member, ['start_period' => $codes[$i], 'end_period' => $codes[$i]]);
         }
 
         $this->expectException(\App\Libraries\Reservations\ReservationException::class);
-        $this->book($this->member, ['start_hour' => 20, 'end_hour' => 21]);
+        $this->book($this->member, ['start_period' => 'l', 'end_period' => 'l']);
     }
 
     public function testCourseFromSchedulingModuleBlocksReservation(): void
@@ -234,11 +236,11 @@ final class ReservationsTest extends CIUnitTestCase
         $this->db->table('schedules')->insert(['teacher_id' => 1, 'room_id' => 2, 'course_name' => '已退件課', 'schedule_date' => $this->date, 'day_of_week' => 1, 'start_time' => '09:00:00', 'end_time' => '12:00:00', 'status' => 'rejected']);
 
         // 排課表單用 <input type="time">，SQLite 會存成沒有秒的 HH:MM；緊鄰的時段不能被誤擋
-        $this->db->table('schedules')->insert(['teacher_id' => 1, 'room_id' => 1, 'course_name' => '下午課', 'schedule_date' => $this->date, 'day_of_week' => (int) date('N', strtotime($this->date)), 'start_time' => '14:00', 'end_time' => '16:00', 'status' => 'pending']);
-        $this->book($this->member, ['start_hour' => 13, 'end_hour' => 14]);
-        $this->book($this->member, ['start_hour' => 16, 'end_hour' => 17]);
+        $this->db->table('schedules')->insert(['teacher_id' => 1, 'room_id' => 1, 'course_name' => '下午課', 'schedule_date' => $this->date, 'day_of_week' => (int) date('N', strtotime($this->date)), 'start_time' => '13:30', 'end_time' => '15:20', 'status' => 'pending']);
+        $this->book($this->member, ['start_period' => 'z', 'end_period' => 'z']);   // 課前一節
+        $this->book($this->member, ['start_period' => 'g', 'end_period' => 'g']);   // 課後一節
         try {
-            $this->book($this->member, ['start_hour' => 15, 'end_hour' => 17]);
+            $this->book($this->member, ['start_period' => 'f', 'end_period' => 'g']);
             $this->fail('應該和 HH:MM 格式的課程衝突');
         } catch (\App\Libraries\Reservations\ReservationException $e) {
             $this->assertStringContainsString('下午課', $e->getMessage());
@@ -383,7 +385,7 @@ final class ReservationsTest extends CIUnitTestCase
         $this->seeInDatabase('reservations', ['user_id' => $teacher->id, 'status' => 'pending']);
 
         // 教師不是管理員：不能審核、不能進物品管理
-        $id = $this->book($this->member, ['start_hour' => 13, 'end_hour' => 14]);
+        $id = $this->book($this->member, ['start_period' => 'e', 'end_period' => 'e']);
         $this->actingAs($teacher)->get('reservations/admin')->assertRedirect();
         $this->actingAs($teacher)->post('reservations/admin/' . $id . '/approve')->assertRedirect();
         $this->actingAs($teacher)->get('reservations/items')->assertRedirect();
@@ -393,7 +395,7 @@ final class ReservationsTest extends CIUnitTestCase
         $nobody = $this->makeUser('nobody1', 'member');
         $nobody->removeGroup('member');
         $this->actingAs($nobody)->get('reservations/new')->assertRedirect();
-        $this->actingAs($nobody)->post('reservations', $this->form(['start_hour' => 15, 'end_hour' => 16]))->assertRedirect();
+        $this->actingAs($nobody)->post('reservations', $this->form(['start_period' => 'g', 'end_period' => 'g']))->assertRedirect();
         $this->dontSeeInDatabase('reservations', ['user_id' => $nobody->id]);
     }
 
@@ -407,7 +409,7 @@ final class ReservationsTest extends CIUnitTestCase
             $result = $this->actingAs($user)->get('reservations/new');
             $result->assertRedirect();
             $this->assertStringNotContainsString('bookingForm', $result->response()->getBody(), $status);
-            $this->actingAs($user)->post('reservations', $this->form(['start_hour' => 15 + $i, 'end_hour' => 16 + $i]))->assertRedirect();
+            $this->actingAs($user)->post('reservations', $this->form(['start_period' => ['g', 'h'][$i], 'end_period' => ['g', 'h'][$i]]))->assertRedirect();
             $this->dontSeeInDatabase('reservations', ['user_id' => $user->id]);
         }
     }
@@ -458,12 +460,12 @@ final class ReservationsTest extends CIUnitTestCase
         }
 
         // 數字欄位帶 SQL 片段：驗證擋下
-        $this->actingAs($this->member)->post('reservations', $this->form(['room_id' => '1 OR 1=1', 'start_hour' => 15, 'end_hour' => 16]))->assertRedirectTo(site_url('reservations/new'));
-        $this->actingAs($this->member)->post('reservations', $this->form(['start_hour' => 15, 'end_hour' => 16, 'items' => ['1) OR (1=1' => 1]]))->assertRedirectTo(site_url('reservations/new'));
+        $this->actingAs($this->member)->post('reservations', $this->form(['room_id' => '1 OR 1=1', 'start_period' => 'g', 'end_period' => 'g']))->assertRedirectTo(site_url('reservations/new'));
+        $this->actingAs($this->member)->post('reservations', $this->form(['start_period' => 'g', 'end_period' => 'g', 'items' => ['1) OR (1=1' => 1]]))->assertRedirectTo(site_url('reservations/new'));
         $this->seeNumRecords(1, 'reservations', []);
 
         // 文字欄位：原樣存成資料，表都還在
-        $this->actingAs($this->member)->post('reservations', $this->form(['start_hour' => 15, 'end_hour' => 16, 'purpose' => $payload]))->assertRedirectTo(site_url('reservations'));
+        $this->actingAs($this->member)->post('reservations', $this->form(['start_period' => 'g', 'end_period' => 'g', 'purpose' => $payload]))->assertRedirectTo(site_url('reservations'));
         $this->seeInDatabase('reservations', ['purpose' => $payload]);
         $comment = "'; DELETE FROM reservation_logs; --";
         $this->actingAs($this->admin)->post('reservations/admin/' . $id . '/reject', ['comment' => $comment]);
@@ -485,18 +487,18 @@ final class ReservationsTest extends CIUnitTestCase
     {
         $this->book($this->member, ['purpose' => '私人讀書會', 'items' => [1 => 1]]);   // M101 9–11，借 1 支投影筆
 
-        $result = $this->actingAs($this->other)->get('reservations/availability', ['date' => $this->date, 'start_hour' => 10, 'end_hour' => 12]);
+        $result = $this->actingAs($this->other)->get('reservations/availability', ['date' => $this->date, 'start_period' => 'c', 'end_period' => 'd']);
         $result->assertOK();
         $data = json_decode($result->getJSON(), true);
         $this->assertSame('booked', $data['rooms'][1]['state']);
-        $this->assertStringContainsString('09:00–11:00', $data['rooms'][1]['text']);
+        $this->assertStringContainsString('09:10–11:00', $data['rooms'][1]['text']);
         $this->assertSame('free', $data['rooms'][2]['state']);
         $this->assertSame(1, $data['items'][1]);   // 庫存 2，同時段借走 1
         $this->assertStringNotContainsString('私人讀書會', $result->getJSON());
         $this->assertStringNotContainsString('member1', $result->getJSON());
 
         // 緊接在後的時段兩間都可以借、器材全數可借
-        $data = json_decode($this->actingAs($this->other)->get('reservations/availability', ['date' => $this->date, 'start_hour' => 11, 'end_hour' => 12])->getJSON(), true);
+        $data = json_decode($this->actingAs($this->other)->get('reservations/availability', ['date' => $this->date, 'start_period' => 'd', 'end_period' => 'd'])->getJSON(), true);
         $this->assertSame('free', $data['rooms'][1]['state']);
         $this->assertSame(2, $data['items'][1]);
     }
@@ -505,15 +507,15 @@ final class ReservationsTest extends CIUnitTestCase
     {
         $this->makeSchedulesTable();
         $this->db->table('schedules')->insert(['teacher_id' => 1, 'room_id' => 2, 'course_name' => '軟體工程', 'schedule_date' => $this->date, 'day_of_week' => (int) date('N', strtotime($this->date)), 'start_time' => '10:00', 'end_time' => '12:00', 'status' => 'approved']);
-        $data = json_decode($this->actingAs($this->member)->get('reservations/availability', ['date' => $this->date, 'start_hour' => 9, 'end_hour' => 11])->getJSON(), true);
+        $data = json_decode($this->actingAs($this->member)->get('reservations/availability', ['date' => $this->date, 'start_period' => 'b', 'end_period' => 'c'])->getJSON(), true);
         $this->assertSame('course', $data['rooms'][2]['state']);
         $this->assertStringContainsString('軟體工程', $data['rooms'][2]['text']);
 
         $bad = [
-            'past_time'    => ['date' => TimeSlot::now()->subDays(1)->toDateString(), 'start_hour' => 9, 'end_hour' => 10],
-            'too_far'      => ['date' => TimeSlot::now()->addDays(TimeSlot::MAX_DAYS_AHEAD + 5)->toDateString(), 'start_hour' => 9, 'end_hour' => 10],
-            'invalid_time' => ['date' => $this->date, 'start_hour' => 12, 'end_hour' => 10],
-            'invalid_date' => ['date' => '2026-02-30', 'start_hour' => 9, 'end_hour' => 10],
+            'past_time'    => ['date' => TimeSlot::now()->subDays(1)->toDateString(), 'start_period' => 'b', 'end_period' => 'b'],
+            'too_far'      => ['date' => TimeSlot::now()->addDays(TimeSlot::MAX_DAYS_AHEAD + 5)->toDateString(), 'start_period' => 'b', 'end_period' => 'b'],
+            'invalid_time' => ['date' => $this->date, 'start_period' => 'd', 'end_period' => 'b'],
+            'invalid_date' => ['date' => '2026-02-30', 'start_period' => 'b', 'end_period' => 'b'],
         ];
         foreach ($bad as $reason => $query) {
             $result = $this->actingAs($this->member)->get('reservations/availability', $query);
@@ -522,7 +524,7 @@ final class ReservationsTest extends CIUnitTestCase
         }
 
         auth('session')->getAuthenticator()->logout();
-        $this->get('reservations/availability', ['date' => $this->date, 'start_hour' => 9, 'end_hour' => 10])->assertRedirectTo(site_url('login'));
+        $this->get('reservations/availability', ['date' => $this->date, 'start_period' => 'b', 'end_period' => 'b'])->assertRedirectTo(site_url('login'));
     }
 
     // ---------- 操作紀錄：一般、注意、異常 ----------
@@ -572,11 +574,11 @@ final class ReservationsTest extends CIUnitTestCase
 
     public function testPendingLimitIsLogged(): void
     {
-        for ($h = 8; $h < 8 + ReservationService::MAX_PENDING_PER_USER; $h++) {
-            $this->book($this->member, ['start_hour' => $h, 'end_hour' => $h + 1]);
+        foreach (array_slice(array_keys(TimeSlot::PERIODS), 0, ReservationService::MAX_PENDING_PER_USER) as $code) {
+            $this->book($this->member, ['start_period' => $code, 'end_period' => $code]);
         }
         try {
-            $this->book($this->member, ['start_hour' => 18, 'end_hour' => 19]);
+            $this->book($this->member, ['start_period' => 'i', 'end_period' => 'i']);
             $this->fail('應該超過待審上限');
         } catch (\App\Libraries\Reservations\ReservationException $e) {
             $this->assertSame(['pending_limit'], $e->reasons);
@@ -746,7 +748,7 @@ final class ReservationsTest extends CIUnitTestCase
     public function testAvailabilityLookupIsThrottledWith429(): void
     {
         [$limit] = \App\Libraries\Reservations\ReservationThrottle::LIMITS['availability'];
-        $query = ['date' => $this->date, 'start_hour' => 9, 'end_hour' => 10];
+        $query = ['date' => $this->date, 'start_period' => 'b', 'end_period' => 'b'];
         for ($i = 0; $i < $limit; $i++) {
             $this->actingAs($this->member)->get('reservations/availability', $query)->assertOK();
         }
@@ -784,5 +786,49 @@ final class ReservationsTest extends CIUnitTestCase
         command('reservations:audit-prune --days 10');   // 少於 30 天不執行
         command('reservations:audit-prune --delete');
         $this->assertSame(['新'], array_column($this->audit(), 'message'));
+    }
+
+    // ---------- 學校節次 ----------
+
+    public function testPeriodsFollowTheSchoolTimetable(): void
+    {
+        $this->assertSame(['08:10', '22:20'], [TimeSlot::openTime(), TimeSlot::closeTime()]);
+        $this->assertSame(['12:10', '13:00'], TimeSlot::PERIODS['z']);
+        $this->assertSame(['13:30', '14:20'], TimeSlot::PERIODS['e'], '下午 13:30 才開始');
+        $this->assertSame(['14:30', '15:20'], TimeSlot::PERIODS['f']);
+        $this->assertArrayNotHasKey('x', TimeSlot::PERIODS);
+
+        // 上課中就是那一節；下課時間就是下一節
+        $this->assertSame('b', TimeSlot::periodAt('09:00'));
+        $this->assertSame('b', TimeSlot::periodAt('09:30'));
+        $this->assertSame('e', TimeSlot::periodAt('13:00'));
+        $this->assertSame('e', TimeSlot::periodAt('13:15'));
+        $this->assertSame('a', TimeSlot::periodAt('06:00'));
+        $this->assertNull(TimeSlot::periodAt('22:20'));
+        $this->assertSame('d–e 節（11:10–14:20）', TimeSlot::periodLabel('d', 'e'));
+        $this->assertSame('b 節 09:10–10:00', TimeSlot::rangeText('09:10:00', '10:00:00'));
+        $this->assertSame('d–e 節 11:10–14:20', TimeSlot::rangeText('11:10', '14:20'));
+        $this->assertSame('09:00–11:00', TimeSlot::rangeText('09:00:00', '11:00:00'), '舊的整點資料照原樣顯示');
+    }
+
+    public function testBookingAcrossLunchStoresWholeRangeIncludingBreaks(): void
+    {
+        $id = $this->book($this->member, ['start_period' => 'd', 'end_period' => 'e']);
+        $this->seeInDatabase('reservations', ['id' => $id, 'start_time' => '11:10:00', 'end_time' => '14:20:00']);
+
+        // 13:00–13:30 是午休，也算在這筆借用裡：別人不能借 z 節（12:10–13:00）
+        $this->expectException(\App\Libraries\Reservations\ReservationException::class);
+        $this->book($this->other, ['start_period' => 'z', 'end_period' => 'z']);
+    }
+
+    public function testFormShowsPeriodsAndConvertsOldHourLinks(): void
+    {
+        $body = $this->actingAs($this->member)->get('reservations/new', ['room_id' => 1, 'date' => $this->date, 'start_hour' => 13])->response()->getBody();
+        $this->assertStringContainsString('data-period="e"', $body);
+        $this->assertMatchesRegularExpression('#<option value="e" selected>e（13:30）</option>#', $body, '13 點的舊網址換成 e 節');
+        $this->assertMatchesRegularExpression('#<option value="e" selected>e（到 14:20）</option>#', $body, '預設只借一節');
+
+        $body = $this->actingAs($this->member)->get('reservations/new', ['start_period' => 'k'])->response()->getBody();
+        $this->assertMatchesRegularExpression('#<option value="k" selected>#', $body);
     }
 }

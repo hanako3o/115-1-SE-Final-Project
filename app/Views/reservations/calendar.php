@@ -53,8 +53,9 @@ document.addEventListener('DOMContentLoaded', function () {
         firstDay: 1,
         allDaySlot: false,
         nowIndicator: true,
-        slotMinTime: '<?= sprintf('%02d:00:00', TimeSlot::OPEN_HOUR) ?>',
-        slotMaxTime: '<?= sprintf('%02d:00:00', TimeSlot::CLOSE_HOUR) ?>',
+        // 節次從 08:10 到 22:20，時間軸取整點：08:00–22:30
+        slotMinTime: '<?= substr(TimeSlot::openTime(), 0, 2) ?>:00:00',
+        slotMaxTime: '<?= substr(TimeSlot::closeTime(), 0, 2) ?>:30:00',
         slotLabelFormat: { hour: '2-digit', minute: '2-digit', hour12: false },
         eventTimeFormat: { hour: '2-digit', minute: '2-digit', hour12: false },
         dayHeaderContent: function (arg) {
@@ -70,6 +71,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (info.date < new Date()) return;
             const date = info.dateStr.slice(0, 10);
             const hour = parseInt(info.dateStr.slice(11, 13), 10);
+            // 伺服器會換成那個時間對應的節次（下課時間就是下一節）
             window.location = newUrl + '?room_id=' + roomId + '&date=' + date + '&start_hour=' + hour;
         },
     });

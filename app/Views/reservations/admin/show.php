@@ -14,7 +14,7 @@ $statusOf = static fn ($s) => $s === null ? '' : (ReservationModel::STATUS_LABEL
         <h1><?= esc($r['purpose']) ?></h1>
         <?= view('reservations/_status', ['status' => $r['status']]) ?>
     </div>
-    <p>預約編號 <?= (int) $r['id'] ?>・<?= esc($rooms->label((int) $r['room_id'])) ?>・<?= esc($r['date']) ?> <?= esc(substr($r['start_time'], 0, 5)) ?>–<?= esc(substr($r['end_time'], 0, 5)) ?></p>
+    <p>預約編號 <?= (int) $r['id'] ?>・<?= esc($rooms->label((int) $r['room_id'])) ?>・<?= esc($r['date']) ?> <?= esc(App\Libraries\Reservations\TimeSlot::rangeText($r['start_time'], $r['end_time'])) ?></p>
 <?= $this->endSection() ?>
 <?= $this->section('content') ?>
 <div class="rsv-split is-even">
@@ -24,7 +24,7 @@ $statusOf = static fn ($s) => $s === null ? '' : (ReservationModel::STATUS_LABEL
             <dl class="rsv-facts">
                 <dt>空間</dt><dd><?= esc($rooms->label((int) $r['room_id'])) ?></dd>
                 <dt>日期</dt><dd><?= esc($r['date']) ?></dd>
-                <dt>時段</dt><dd><?= esc(substr($r['start_time'], 0, 5)) ?>–<?= esc(substr($r['end_time'], 0, 5)) ?></dd>
+                <dt>時段</dt><dd><?= esc(App\Libraries\Reservations\TimeSlot::rangeText($r['start_time'], $r['end_time'])) ?></dd>
                 <dt>申請人</dt><dd><?= esc($userOf($r['user_id'])) ?></dd>
                 <dt>物品</dt>
                 <dd><?php if ($items === []): ?>不借物品<?php else: ?><?php foreach ($items as $item): ?><div><?= esc($item['name']) ?> × <?= (int) $item['qty'] ?></div><?php endforeach ?><?php endif ?></dd>

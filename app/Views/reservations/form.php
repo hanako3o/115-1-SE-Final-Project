@@ -2,8 +2,8 @@
 use App\Libraries\Reservations\TimeSlot;
 
 $roomId    = (int) old('room_id', $prefill['room_id'], false);
-$startHour = old('start_hour', $prefill['start_hour'], false);
-$endHour   = old('end_hour', $startHour === null ? null : (int) $startHour + 1, false);
+$startPeriod = old('start_period', $prefill['start_period'], false);
+$endPeriod   = old('end_period', $startPeriod, false);   // 帶進來時預設只借一節
 $oldItems  = (array) old('items', [], false);
 $now       = TimeSlot::now();
 ?>
@@ -11,7 +11,7 @@ $now       = TimeSlot::now();
 <?= $this->section('title') ?>預約空間<?= $this->endSection() ?>
 <?= $this->section('heading') ?>
     <h1>預約空間</h1>
-    <p>先選日期和時段，再從那個時段可以借的教室裡挑一間，最後填用途和要借的器材。開放 <?= sprintf('%02d:00–%02d:00', TimeSlot::OPEN_HOUR, TimeSlot::CLOSE_HOUR) ?>，送出後由管理員審核。</p>
+    <p>先選日期和時段，再從那個時段可以借的教室裡挑一間，最後填用途和要借的器材。以學校的節次為單位，開放 <?= esc(TimeSlot::periodLabel(array_key_first(TimeSlot::PERIODS), array_key_last(TimeSlot::PERIODS))) ?>，送出後由管理員審核。</p>
 <?= $this->endSection() ?>
 <?= $this->section('content') ?>
 <?php if ($rooms === []): ?>
@@ -21,8 +21,7 @@ $now       = TimeSlot::now();
       data-availability-url="<?= esc(site_url('reservations/availability'), 'attr') ?>"
       data-calendar-url="<?= esc(site_url('reservations/calendar'), 'attr') ?>"
       data-today="<?= esc($now->toDateString(), 'attr') ?>"
-      data-now-hour="<?= (int) $now->getHour() ?>"
-      data-open="<?= TimeSlot::OPEN_HOUR ?>" data-close="<?= TimeSlot::CLOSE_HOUR ?>">
+      data-now="<?= esc($now->format('H:i'), 'attr') ?>">
     <?= csrf_field() ?>
     <div class="rsv-card rsv-steps">
         <section class="rsv-step" aria-labelledby="step1">
@@ -34,34 +33,31 @@ $now       = TimeSlot::now();
                        max="<?= esc($now->addDays(TimeSlot::MAX_DAYS_AHEAD)->toDateString(), 'attr') ?>"
                        value="<?= esc(old('date', $prefill['date'], false), 'attr') ?>">
             </div>
-            <p class="rsv-hint" id="slotHint">點一格選一小時；再點後面的格子可以延長。</p>
-            <div class="slot-strip" id="slotStrip" role="group" aria-label="時段" aria-describedby="slotHint">
-                <?php for ($h = TimeSlot::OPEN_HOUR; $h < TimeSlot::CLOSE_HOUR; $h++): ?>
-                    <button type="button" class="slot" data-hour="<?= $h ?>" aria-pressed="false">
-                        <span class="h"><?= sprintf('%02d', $h) ?></span><span class="s">可選</span>
+            <p class="rsv-hint" id="slotHint">每格是一節課，例如 b 節是 09:10–10:00。點一格借一節；再點後面的格子可以連續借好幾節，中間的下課時間也算在內。</p>
+            <div class="slot-strip" id="slotStrip" role="group" aria-label="節次" aria-describedby="slotHint">
+                <?php foreach (TimeSlot::PERIODS as $code => [$from, $to]): ?>
+                    <button type="button" class="slot" data-period="<?= esc($code, 'attr') ?>" data-start="<?= esc($from, 'attr') ?>" data-end="<?= esc($to, 'attr') ?>" aria-pressed="false">
+                        <span class="h"><?= esc($code) ?></span><span class="t"><?= esc($from) ?></span>
                     </button>
-                <?php endfor ?>
-            </div>
-            <div class="slot-legend" aria-hidden="true">
-                <span><i class="free"></i>可選</span><span><i class="picked"></i>你選的</span><span><i class="past"></i>已過</span>
+                <?php endforeach ?>
             </div>
             <div class="rsv-row">
                 <div class="rsv-field">
-                    <label class="rsv-label" for="start_hour">開始時間</label>
-                    <select class="rsv-input" id="start_hour" name="start_hour" required>
-                        <option value="" <?= $startHour === null || $startHour === '' ? 'selected' : '' ?>>請選擇</option>
-                        <?php for ($h = TimeSlot::OPEN_HOUR; $h < TimeSlot::CLOSE_HOUR; $h++): ?>
-                            <option value="<?= $h ?>" <?= (string) $h === (string) $startHour ? 'selected' : '' ?>><?= sprintf('%02d:00', $h) ?></option>
-                        <?php endfor ?>
+                    <label class="rsv-label" for="start_period">從第幾節</label>
+                    <select class="rsv-input" id="start_period" name="start_period" required>
+                        <option value="" <?= ! TimeSlot::isPeriod($startPeriod) ? 'selected' : '' ?>>請選擇</option>
+                        <?php foreach (TimeSlot::PERIODS as $code => [$from]): ?>
+                            <option value="<?= esc($code, 'attr') ?>" <?= $code === $startPeriod ? 'selected' : '' ?>><?= esc($code) ?>（<?= esc($from) ?>）</option>
+                        <?php endforeach ?>
                     </select>
                 </div>
                 <div class="rsv-field">
-                    <label class="rsv-label" for="end_hour">結束時間</label>
-                    <select class="rsv-input" id="end_hour" name="end_hour" required>
-                        <option value="" <?= $endHour === null || $endHour === '' ? 'selected' : '' ?>>請選擇</option>
-                        <?php for ($h = TimeSlot::OPEN_HOUR + 1; $h <= TimeSlot::CLOSE_HOUR; $h++): ?>
-                            <option value="<?= $h ?>" <?= (string) $h === (string) $endHour ? 'selected' : '' ?>><?= sprintf('%02d:00', $h) ?></option>
-                        <?php endfor ?>
+                    <label class="rsv-label" for="end_period">到第幾節</label>
+                    <select class="rsv-input" id="end_period" name="end_period" required>
+                        <option value="" <?= ! TimeSlot::isPeriod($endPeriod) ? 'selected' : '' ?>>請選擇</option>
+                        <?php foreach (TimeSlot::PERIODS as $code => [, $to]): ?>
+                            <option value="<?= esc($code, 'attr') ?>" <?= $code === $endPeriod ? 'selected' : '' ?>><?= esc($code) ?>（到 <?= esc($to) ?>）</option>
+                        <?php endforeach ?>
                     </select>
                 </div>
             </div>

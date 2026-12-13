@@ -62,7 +62,7 @@ class ReservationService
     /**
      * 送出預約，成功回傳預約 ID。
      *
-     * @param array<string, mixed> $input room_id, date, start_hour, end_hour, purpose, items[物品ID]=數量
+     * @param array<string, mixed> $input room_id, date, start_period, end_period（節次代碼，含頭含尾）, purpose, items[物品ID]=數量
      *
      * @throws ReservationException
      */
@@ -284,7 +284,7 @@ class ReservationService
             $reasons[] = 'invalid_room';
         }
 
-        [$window, $problems] = TimeSlot::checkWindow($input['date'] ?? null, $input['start_hour'] ?? null, $input['end_hour'] ?? null);
+        [$window, $problems] = TimeSlot::checkWindow($input['date'] ?? null, $input['start_period'] ?? null, $input['end_period'] ?? null);
         array_push($errors, ...array_values($problems));
         array_push($reasons, ...array_keys($problems));
 
@@ -310,8 +310,8 @@ class ReservationService
         return [[
             'room_id'    => $roomId,
             'date'       => $window['date'],
-            'start_time' => TimeSlot::hourToTime($window['start']),
-            'end_time'   => TimeSlot::hourToTime($window['end']),
+            'start_time' => $window['start'],
+            'end_time'   => $window['end'],
             'purpose'    => $purpose,
         ], $wanted];
     }
@@ -393,16 +393,15 @@ class ReservationService
     /** 被擋下的申請：表單裡格式正確的部分才記下來。 */
     private static function inputSnapshot(array $input): array
     {
-        $hour  = static fn ($v) => filter_var($v, FILTER_VALIDATE_INT, ['options' => ['min_range' => TimeSlot::OPEN_HOUR, 'max_range' => TimeSlot::CLOSE_HOUR]]);
-        $start = $hour($input['start_hour'] ?? null);
-        $end   = $hour($input['end_hour'] ?? null);
-        $room  = TimeSlot::positiveInt($input['room_id'] ?? null);
+        $from = $input['start_period'] ?? null;
+        $to   = $input['end_period'] ?? null;
+        $room = TimeSlot::positiveInt($input['room_id'] ?? null);
 
         return [
             'room_id'    => $room > 0 ? $room : null,
             'date'       => TimeSlot::isValidDate($input['date'] ?? null) ? $input['date'] : null,
-            'start_time' => $start === false ? null : TimeSlot::hourToTime($start),
-            'end_time'   => $end === false ? null : TimeSlot::hourToTime($end),
+            'start_time' => TimeSlot::isPeriod($from) ? TimeSlot::periodStart($from) : null,
+            'end_time'   => TimeSlot::isPeriod($to) ? TimeSlot::periodEnd($to) : null,
         ];
     }
 }

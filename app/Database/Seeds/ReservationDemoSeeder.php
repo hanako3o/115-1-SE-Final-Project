@@ -38,16 +38,16 @@ class ReservationDemoSeeder extends Seeder
         $room      = static fn (int $i) => $roomIds[$i % count($roomIds)];
         $day       = static fn (int $offset) => TimeSlot::now()->addDays($offset)->toDateString();
         $samples   = [
-            ['room' => $room(0), 'date' => $day(1), 'from' => 9, 'to' => 11, 'purpose' => '專題小組討論', 'status' => 'pending'],
-            ['room' => $room(0), 'date' => $day(2), 'from' => 13, 'to' => 15, 'purpose' => '社團幹部會議', 'status' => 'approved'],
-            ['room' => $room(1), 'date' => $day(3), 'from' => 10, 'to' => 12, 'purpose' => '讀書會', 'status' => 'rejected', 'comment' => '該時段已安排系上活動'],
-            ['room' => $room(1), 'date' => $day(4), 'from' => 18, 'to' => 20, 'purpose' => '期末報告彩排', 'status' => 'checked_out'],
+            ['room' => $room(0), 'date' => $day(1), 'from' => 'b', 'to' => 'c', 'purpose' => '專題小組討論', 'status' => 'pending'],
+            ['room' => $room(0), 'date' => $day(2), 'from' => 'e', 'to' => 'f', 'purpose' => '社團幹部會議', 'status' => 'approved'],
+            ['room' => $room(1), 'date' => $day(3), 'from' => 'c', 'to' => 'd', 'purpose' => '讀書會', 'status' => 'rejected', 'comment' => '該時段已安排系上活動'],
+            ['room' => $room(1), 'date' => $day(4), 'from' => 'j', 'to' => 'k', 'purpose' => '期末報告彩排', 'status' => 'checked_out'],
         ];
 
         foreach ($samples as $s) {
             $row = [
                 'user_id' => $requester, 'room_id' => $s['room'], 'date' => $s['date'],
-                'start_time' => TimeSlot::hourToTime($s['from']), 'end_time' => TimeSlot::hourToTime($s['to']),
+                'start_time' => TimeSlot::periodStart($s['from']), 'end_time' => TimeSlot::periodEnd($s['to']),
                 'purpose' => $s['purpose'], 'status' => $s['status'], 'review_comment' => $s['comment'] ?? null,
                 'created_at' => $now, 'updated_at' => $now,
             ];

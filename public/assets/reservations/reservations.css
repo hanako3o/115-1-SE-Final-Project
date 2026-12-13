@@ -362,7 +362,7 @@ select.rsv-input {
 /* 時段條 */
 .slot-strip {
     display: grid;
-    grid-template-columns: repeat(14, minmax(0, 1fr));
+    grid-template-columns: repeat(14, minmax(0, 1fr));   /* 14 節：a–d、z、e–m */
     overflow: hidden;
     border: 1px solid var(--rsv-border-strong);
     border-radius: var(--rsv-field);
@@ -372,9 +372,9 @@ select.rsv-input {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: space-between;
-    min-height: 4.2rem;
-    padding: .45rem .15rem;
+    justify-content: center;
+    min-height: 3rem;
+    padding: .4rem .1rem;
     border: 0;
     border-inline-end: 1px solid var(--line);
     color: var(--ink);
@@ -384,26 +384,19 @@ select.rsv-input {
     cursor: pointer;
 }
 .slot:last-child { border-inline-end: 0; }
-.slot .h { font-size: .95rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-.slot .s { color: var(--muted); font-size: .7rem; }
+.slot .h { font-size: 1rem; font-weight: 700; line-height: 1.2; }
+.slot .t { color: var(--muted); font-size: .72rem; font-variant-numeric: tabular-nums; }
+.slot.is-picked .t { color: #fff; }
+.slot.is-past .t { color: #98a4b3; }
 .slot:hover:not(:disabled) { background: var(--rsv-soft); }
 .slot:focus-visible { position: relative; z-index: 1; outline: 2px solid var(--navy); outline-offset: -2px; }
 .slot:disabled { cursor: not-allowed; }
 .slot.is-picked, .slot.is-picked:hover:not(:disabled) { color: #fff; background: var(--navy); }
-.slot.is-picked .s { color: #fff; }
 .slot.is-busy { color: #3d4b5c; background: repeating-linear-gradient(135deg, #e7ecf2 0 5px, #cfd8e3 5px 10px); }
-.slot.is-busy .s { color: #3d4b5c; font-weight: 600; }
 .slot.is-course { color: var(--rsv-course); background: var(--rsv-course-bg); }
-.slot.is-course .s { color: var(--rsv-course); font-weight: 600; }
 .slot.is-past { color: #98a4b3; background: #f3f5f8; }
-.slot.is-past .s { color: #98a4b3; }
+.slot.is-past .h { text-decoration: line-through; }
 .slot-strip[aria-busy="true"] .slot { opacity: .55; }
-.slot-legend { display: flex; flex-wrap: wrap; gap: .35rem 1rem; margin-top: .6rem; color: var(--muted); font-size: .85rem; }
-.slot-legend i { display: inline-block; width: .9rem; height: .9rem; margin-inline-end: .35rem; border: 1px solid var(--rsv-border-strong); border-radius: 3px; vertical-align: -2px; }
-.slot-legend .free { background: #fff; }
-.slot-legend .picked { background: var(--navy); border-color: var(--navy); }
-.slot-legend .busy { background: repeating-linear-gradient(135deg, #e7ecf2 0 3px, #cfd8e3 3px 6px); }
-.slot-legend .course { background: var(--rsv-course-bg); border-color: #c9bfe6; }
 .slot-message {
     margin: .75rem 0 0;
     padding: .55rem .8rem;
@@ -421,6 +414,7 @@ select.rsv-input {
     .slot-strip { grid-template-columns: repeat(7, minmax(0, 1fr)); }
     .slot:nth-child(7) { border-inline-end: 0; }
     .slot:nth-child(-n+7) { border-bottom: 1px solid var(--line); }
+    .slot .t { font-size: .68rem; }
 }
 
 /* 物品數量 */
@@ -568,7 +562,6 @@ select.rsv-input {
 .rsv-room.is-unavailable:hover { border-color: var(--line); background: #f3f5f8; }
 .rsv-room.is-unavailable .rsv-room-photo { filter: grayscale(1); opacity: .6; }
 .rsv-room.is-unavailable .rsv-room-code { color: var(--muted); }
-.slot-legend .past { background: #f3f5f8; }
 .rsv-item-list li.is-out { opacity: .6; }
 .rsv-step .slot-message { margin-top: 1rem; }
 

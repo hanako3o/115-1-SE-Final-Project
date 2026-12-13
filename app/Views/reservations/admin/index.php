@@ -60,7 +60,7 @@ $tabs = ['pending' => '待審核', 'approved' => '已核准', 'checked_out' => '
     <tbody>
     <?php foreach ($reservations as $r): $id = (int) $r['id']; ?>
         <tr>
-            <td class="rsv-when"><span class="day"><b><?= esc(date('j', strtotime($r['date']))) ?></b><small><?= esc(date('n', strtotime($r['date']))) ?> 月</small></span><span class="time"><strong><?= esc($weekday($r['date'])) ?></strong><span><?= esc(substr($r['start_time'], 0, 5)) ?>–<?= esc(substr($r['end_time'], 0, 5)) ?></span></span></td>
+            <td class="rsv-when"><span class="day"><b><?= esc(date('j', strtotime($r['date']))) ?></b><small><?= esc(date('n', strtotime($r['date']))) ?> 月</small></span><span class="time"><strong><?= esc($weekday($r['date'])) ?></strong><span><?= esc(App\Libraries\Reservations\TimeSlot::rangeText($r['start_time'], $r['end_time'])) ?></span></span></td>
             <td data-label="空間"><?= esc($rooms->label((int) $r['room_id'])) ?></td>
             <td data-label="申請人"><?= esc($users[(int) $r['user_id']] ?? '使用者 #' . $r['user_id']) ?></td>
             <td>

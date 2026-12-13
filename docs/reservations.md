@@ -7,8 +7,8 @@
 | 路由 | 權限 | 功能 |
 |---|---|---|
 | `GET /reservations` | 登入 | 我的借用紀錄；待審的可以取消 |
-| `GET /reservations/new` | 登入 | 預約表單，順序是 ① 日期和時段 → ② 教室（只標出那個時段能不能借）→ ③ 用途和器材。可帶 `?room_id=&date=&start_hour=` 預先填好 |
-| `GET /reservations/availability?date=&start_hour=&end_hour=` | 登入 | 表單用的 JSON：每間教室 `free`／`booked`／`course` 與每項器材剩幾個。不含別人的身分和用途；時段不合法回 400 與原因代碼 |
+| `GET /reservations/new` | 登入 | 預約表單，順序是 ① 日期和時段 → ② 教室（只標出那個時段能不能借）→ ③ 用途和器材。可帶 `?room_id=&date=&start_period=` 預先填好（舊的 `start_hour=` 也接受，會換成那個時間對應的節次） |
+| `GET /reservations/availability?date=&start_period=&end_period=` | 登入 | 表單用的 JSON：每間教室 `free`／`booked`／`course` 與每項器材剩幾個。不含別人的身分和用途；時段不合法回 400 與原因代碼 |
 | `POST /reservations` | 登入 | 送出預約 |
 | `POST /reservations/{id}/cancel` | 登入（本人） | 取消自己的待審預約 |
 | `GET /reservations/calendar` | 登入 | 教室週視圖（FullCalendar），可帶 `?room_id=`；點空白時段直接帶到預約表單 |
@@ -21,7 +21,13 @@
 
 狀態流程：`pending` 待審 → `approved` 核准 → `checked_out` 已領用 → `returned` 已歸還；待審也可能變成 `rejected` 退件或 `cancelled` 取消。
 
-時段規則：08:00–22:00、以 1 小時為單位，最多預約 90 天內，每人同時最多 5 筆待審。待審、核准、已領用的預約佔用教室和物品。
+時段規則：以學校節次為單位（`TimeSlot::PERIODS`），可連續借好幾節，中間的下課時間算在內（借 b–c 節存成 09:10–11:00）。最多預約 90 天內，每人同時最多 5 筆待審。待審、核准、已領用的預約佔用教室和物品。
+
+| 節次 | a | b | c | d | z | e | f | g | h | i | j | k | l | m |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 時間 | 08:10–09:00 | 09:10–10:00 | 10:10–11:00 | 11:10–12:00 | 12:10–13:00 | 13:30–14:20 | 14:30–15:20 | 15:30–16:20 | 16:30–17:20 | 17:30–18:20 | 18:30–19:20 | 19:30–20:20 | 20:30–21:20 | 21:30–22:20 |
+
+學校另有 x（06:10）、y（07:10）兩節，不開放借用。資料庫仍存起訖時間（`start_time`、`end_time`），所以和排課模組的課程照時間比對衝突；畫面上剛好對上節次的會顯示成「b–c 節 09:10–11:00」。
 
 ## 資料表（migration `2026-12-08-100000_CreateReservationTables`）
 

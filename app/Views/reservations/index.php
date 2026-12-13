@@ -15,7 +15,7 @@ $table = static function (array $rows, string $caption) use ($items, $rooms, $we
         <tbody>
         <?php foreach ($rows as $r): ?>
             <tr>
-                <td class="rsv-when"><span class="day"><b><?= esc(date('j', strtotime($r['date']))) ?></b><small><?= esc(date('n', strtotime($r['date']))) ?> 月</small></span><span class="time"><strong><?= esc($weekday($r['date'])) ?></strong><span><?= esc(substr($r['start_time'], 0, 5)) ?>–<?= esc(substr($r['end_time'], 0, 5)) ?></span></span></td>
+                <td class="rsv-when"><span class="day"><b><?= esc(date('j', strtotime($r['date']))) ?></b><small><?= esc(date('n', strtotime($r['date']))) ?> 月</small></span><span class="time"><strong><?= esc($weekday($r['date'])) ?></strong><span><?= esc(App\Libraries\Reservations\TimeSlot::rangeText($r['start_time'], $r['end_time'])) ?></span></span></td>
                 <td data-label="空間"><?= esc($rooms->label((int) $r['room_id'])) ?></td>
                 <td><?= esc($r['purpose']) ?>
                     <?php if (! empty($items[(int) $r['id']])): ?>
