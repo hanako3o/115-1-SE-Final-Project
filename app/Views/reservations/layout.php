@@ -50,6 +50,9 @@ $actions = $this->renderSection('actions');
     <?php if (session('message')): ?>
         <div class="rsv-alert is-ok" role="status"><?= esc(session('message')) ?></div>
     <?php endif ?>
+    <?php if (session('error')): ?>
+        <div class="rsv-alert is-error" role="alert"><?= esc(session('error')) ?></div>
+    <?php endif ?>
     <?php if (session('errors')): ?>
         <div class="rsv-alert is-error" role="alert">
             <ul><?php foreach ((array) session('errors') as $error): ?><li><?= esc($error) ?></li><?php endforeach ?></ul>
