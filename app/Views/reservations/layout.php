@@ -14,8 +14,9 @@ $links   = [
 ];
 $pending = 0;
 if ($isAdmin) {
-    $links[] = ['reservations/admin', '借用管理', static fn ($p) => str_starts_with($p, 'reservations/admin')];
+    $links[] = ['reservations/admin', '借用管理', static fn ($p) => str_starts_with($p, 'reservations/admin') && $p !== 'reservations/admin/logs'];
     $links[] = ['reservations/items', '物品管理', static fn ($p) => $p === 'reservations/items'];
+    $links[] = ['reservations/admin/logs', '操作紀錄', static fn ($p) => $p === 'reservations/admin/logs'];
     $pending = (new App\Models\ReservationModel())->where('status', 'pending')->countAllResults();
 }
 $actions = $this->renderSection('actions');

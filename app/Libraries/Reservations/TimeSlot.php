@@ -46,6 +46,37 @@ final class TimeSlot
         return $id === false ? 0 : $id;
     }
 
+    /**
+     * 檢查要預約的日期與時段。送出預約與「查這個時段的空位」共用同一套規則。
+     *
+     * @return array{0: array{date: string, start: int, end: int}|null, 1: array<string, string>}
+     *               [整理好的值（有錯時是 null）, 原因代碼 => 給使用者看的訊息]
+     *               代碼：invalid_date、invalid_time、past_time、too_far
+     */
+    public static function checkWindow(mixed $date, mixed $startHour, mixed $endHour): array
+    {
+        $problems = [];
+        if (! self::isValidDate($date)) {
+            $problems['invalid_date'] = '請選擇正確的日期。';
+        }
+
+        $range = ['options' => ['min_range' => self::OPEN_HOUR, 'max_range' => self::CLOSE_HOUR]];
+        $start = filter_var($startHour, FILTER_VALIDATE_INT, $range);
+        $end   = filter_var($endHour, FILTER_VALIDATE_INT, $range);
+        if ($start === false || $end === false || $end <= $start) {
+            $problems['invalid_time'] = sprintf('時段需在 %02d:00–%02d:00 之間，且結束時間要晚於開始時間。', self::OPEN_HOUR, self::CLOSE_HOUR);
+        } elseif ($problems === []) {
+            $now = self::now();
+            if ($date . ' ' . self::hourToTime($start) <= $now->toDateTimeString()) {
+                $problems['past_time'] = '不能預約已經開始或過去的時段。';
+            } elseif ($date > $now->addDays(self::MAX_DAYS_AHEAD)->toDateString()) {
+                $problems['too_far'] = sprintf('最多只能預約 %d 天內的時段。', self::MAX_DAYS_AHEAD);
+            }
+        }
+
+        return [$problems === [] ? ['date' => $date, 'start' => $start, 'end' => $end] : null, $problems];
+    }
+
     public static function isValidDate(mixed $value): bool
     {
         if (! is_string($value) || preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) !== 1) {

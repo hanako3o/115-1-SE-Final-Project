@@ -541,3 +541,83 @@ select.rsv-input {
     .rsv-calendar .fc-timegrid-event { padding: 2px 2px 2px 3px; border-left-width: 3px !important; }
     .rsv-calendar .fc-timegrid-event .fc-event-title { overflow: hidden; font-size: .7rem; white-space: nowrap; text-overflow: clip; }
 }
+
+/* ---------- 預約表單：先選時段才解鎖教室、選了教室才解鎖器材 ---------- */
+.rsv-room[hidden], .rsv-room-state[hidden], .rsv-room-tools[hidden], .rsv-lock[hidden] { display: none; }
+.rsv-lock {
+    margin: 0 0 .85rem;
+    padding: .65rem .85rem;
+    border: 1px dashed var(--rsv-border-strong);
+    border-radius: var(--rsv-field);
+    color: var(--muted);
+    background: var(--surface);
+    font-size: .9rem;
+}
+.rsv-lock::before { content: "🔒 "; }
+.rsv-fieldset.is-locked { opacity: .45; }
+.rsv-fieldset.is-locked .rsv-room, .rsv-fieldset.is-locked .stepper button { cursor: not-allowed; }
+.rsv-room-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem 1rem; margin-bottom: .5rem; }
+.rsv-room-tools .rsv-hint { margin: 0; }
+.rsv-check { display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; font-size: .9rem; cursor: pointer; }
+.rsv-check input { width: 1.1rem; height: 1.1rem; accent-color: var(--navy); }
+.rsv-room-state { font-size: .78rem; font-weight: 600; line-height: 1.35; }
+.rsv-room-state.is-free { color: var(--rsv-ok); }
+.rsv-room-state.is-booked { color: #3d4b5c; }
+.rsv-room-state.is-course { color: var(--rsv-course); }
+.rsv-room.is-unavailable { background: #f3f5f8; border-style: dashed; cursor: not-allowed; }
+.rsv-room.is-unavailable:hover { border-color: var(--line); background: #f3f5f8; }
+.rsv-room.is-unavailable .rsv-room-photo { filter: grayscale(1); opacity: .6; }
+.rsv-room.is-unavailable .rsv-room-code { color: var(--muted); }
+.slot-legend .past { background: #f3f5f8; }
+.rsv-item-list li.is-out { opacity: .6; }
+.rsv-step .slot-message { margin-top: 1rem; }
+
+/* ---------- 操作紀錄 ---------- */
+.rsv-level {
+    display: inline-flex;
+    align-items: center;
+    padding: .1rem .55rem;
+    border: 1px solid;
+    border-radius: 999px;
+    font-size: .8rem;
+    font-weight: 700;
+    line-height: 1.5;
+    white-space: nowrap;
+}
+.rsv-level.is-danger { color: #fff; background: var(--rsv-danger); border-color: var(--rsv-danger); }
+.rsv-level.is-warning { color: var(--rsv-warn); background: var(--rsv-warn-bg); border-color: #ecd391; }
+.rsv-level.is-info { color: var(--muted); background: #f1f3f6; border-color: var(--line); }
+.rsv-heading-main p .rsv-level { margin-inline-start: .25rem; }
+
+.rsv-alerts { margin-bottom: 2rem; }
+.rsv-alerts-total { margin-inline-start: .35rem; color: var(--rsv-danger); font-size: .95rem; }
+.rsv-alerts-clear { margin: 0; padding: .85rem 1rem; border: 1px solid #a9d3b9; border-radius: var(--rsv-field); color: var(--rsv-ok); background: var(--rsv-ok-bg); }
+.rsv-alert-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .85rem; }
+.rsv-alert-card {
+    min-width: 0;
+    padding: 1rem 1.1rem;
+    border: 1px solid var(--line);
+    border-inline-start-width: 4px;
+    border-radius: var(--rsv-radius);
+    background: #fff;
+    box-shadow: var(--rsv-shadow);
+}
+.rsv-alert-card.is-danger { border-inline-start-color: var(--rsv-danger); }
+.rsv-alert-card.is-warning { border-inline-start-color: #c98a00; }
+.rsv-alert-card h3 { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: 0; color: var(--navy); font-size: 1rem; }
+.rsv-alert-card h3 b { margin-inline-start: auto; font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.rsv-alert-card.is-danger h3 b { color: var(--rsv-danger); }
+.rsv-alert-card p { margin: .35rem 0 .5rem; color: var(--muted); font-size: .875rem; }
+.rsv-alert-card ul { margin: 0; padding: 0; list-style: none; font-size: .875rem; }
+.rsv-alert-card li { padding: .3rem 0; border-top: 1px solid var(--line); }
+.rsv-alert-card li .rsv-hint { display: inline; margin: 0 0 0 .25rem; }
+
+.rsv-log-table td { vertical-align: top; }
+.rsv-log-table tr.is-danger { background: #fdf6f7; }
+.rsv-log-table tr.is-danger:hover { background: #fbeef0; }
+.rsv-log-time { color: var(--muted); font-size: .875rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rsv-log-cat { display: block; color: var(--muted); font-size: .8rem; }
+.rsv-reason { display: inline-block; margin: .25rem .25rem 0 0; padding: 0 .45rem; border-radius: .35rem; color: var(--ink); background: #eef1f6; font-size: .78rem; }
+.rsv-log-msg { font-size: .9rem; overflow-wrap: anywhere; }
+.rsv-log-meta { display: block; margin-top: .2rem; color: var(--muted); font-size: .78rem; overflow-wrap: anywhere; }
+.rsv-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .75rem; margin-top: 1rem; color: var(--muted); font-size: .9rem; }

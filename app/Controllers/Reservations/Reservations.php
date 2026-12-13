@@ -4,6 +4,7 @@ namespace App\Controllers\Reservations;
 
 use App\Controllers\BaseController;
 use App\Libraries\Reservations\ReservationException;
+use App\Libraries\Reservations\ReservationAvailability;
 use App\Libraries\Reservations\ReservationPolicy;
 use App\Libraries\Reservations\ReservationService;
 use App\Libraries\Reservations\RoomDirectory;
@@ -102,6 +103,31 @@ class Reservations extends BaseController
         }
 
         return view('reservations/calendar', ['rooms' => $rooms, 'roomId' => $roomId]);
+    }
+
+    /**
+     * 預約表單「先選時段、再選教室」：指定日期與時段，回傳每間教室能不能借、每項器材剩幾個。
+     * 規則和送出時一樣（TimeSlot::checkWindow），送出時伺服器仍會再檢查一次。
+     */
+    public function availability(): ResponseInterface
+    {
+        [$window, $problems] = TimeSlot::checkWindow(
+            $this->request->getGet('date'),
+            $this->request->getGet('start_hour'),
+            $this->request->getGet('end_hour'),
+        );
+        if ($window === null) {
+            return $this->response->setStatusCode(400)->setJSON(['error' => implode(' ', $problems), 'reasons' => array_keys($problems)]);
+        }
+
+        $start = TimeSlot::hourToTime($window['start']);
+        $end   = TimeSlot::hourToTime($window['end']);
+        $check = new ReservationAvailability();
+
+        return $this->response->setJSON([
+            'rooms' => (object) $check->roomStates(array_keys((new RoomDirectory())->options()), $window['date'], $start, $end),
+            'items' => (object) $check->itemsLeft($window['date'], $start, $end),
+        ]);
     }
 
     /** FullCalendar 讀取的 JSON。別人的預約只顯示狀態，不顯示是誰、用途。 */

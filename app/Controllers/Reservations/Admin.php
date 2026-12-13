@@ -3,6 +3,8 @@
 namespace App\Controllers\Reservations;
 
 use App\Controllers\BaseController;
+use App\Libraries\Reservations\AuditLog;
+use App\Libraries\Reservations\ReservationAlerts;
 use App\Libraries\Reservations\ReservationException;
 use App\Libraries\Reservations\ReservationPolicy;
 use App\Libraries\Reservations\ReservationService;
@@ -85,6 +87,73 @@ class Admin extends BaseController
             'logs'        => $logs,
             'users'       => (new UserDirectory())->names(array_merge([$reservation['user_id']], array_column($logs, 'actor_id'))),
             'rooms'       => new RoomDirectory(),
+        ]);
+    }
+
+    /** 每頁幾筆操作紀錄 */
+    private const LOGS_PER_PAGE = 50;
+
+    /** 操作紀錄：上方「目前待處理」，下方可篩選的事件列表。 */
+    public function logs(): string
+    {
+        $get     = fn (string $key) => is_string($v = $this->request->getGet($key)) ? trim($v) : '';
+        $filters = [
+            'level'    => array_key_exists($get('level'), AuditLog::LEVELS) ? $get('level') : '',
+            'category' => array_key_exists($get('category'), AuditLog::CATEGORIES) ? $get('category') : '',
+            'actor'    => mb_substr($get('actor'), 0, 50),
+            'from'     => TimeSlot::isValidDate($get('from')) ? $get('from') : '',
+            'to'       => TimeSlot::isValidDate($get('to')) ? $get('to') : '',
+        ];
+        $page = max(1, TimeSlot::positiveInt($this->request->getGet('page')));
+
+        $db      = db_connect();
+        $builder = $db->table(AuditLog::TABLE);
+        if ($filters['level'] !== '') {
+            $builder->where('level', $filters['level']);
+        }
+        if ($filters['category'] !== '') {
+            $builder->where('category', $filters['category']);
+        }
+        if ($filters['from'] !== '') {
+            $builder->where('created_at >=', $filters['from'] . ' 00:00:00');
+        }
+        if ($filters['to'] !== '') {
+            $builder->where('created_at <=', $filters['to'] . ' 23:59:59');
+        }
+        if ($filters['actor'] !== '') {
+            // 依帳號名稱找操作人（完全相同），找不到就是空結果
+            $ids = array_map(static fn ($u) => (int) $u->id, auth()->getProvider()->where('username', $filters['actor'])->findAll());
+            $builder->whereIn('actor_id', $ids === [] ? [0] : $ids);
+        }
+
+        $total = (clone $builder)->countAllResults(false);
+        $pages = max(1, (int) ceil($total / self::LOGS_PER_PAGE));
+        $page  = min($page, $pages);
+        $rows  = $builder->orderBy('id', 'DESC')->limit(self::LOGS_PER_PAGE, ($page - 1) * self::LOGS_PER_PAGE)->get()->getResultArray();
+
+        // 最近 7 天各等級筆數（不受篩選影響）
+        $since  = TimeSlot::now()->subDays(7)->toDateTimeString();
+        $recent = array_fill_keys(array_keys(AuditLog::LEVELS), 0);
+        foreach ($db->table(AuditLog::TABLE)->select('level, COUNT(*) AS n')->where('created_at >=', $since)->groupBy('level')->get()->getResultArray() as $row) {
+            $recent[$row['level']] = (int) $row['n'];
+        }
+
+        $alerts = (new ReservationAlerts())->current();
+        $userIds = array_column($rows, 'actor_id');
+        foreach ($alerts as $group) {
+            $userIds = array_merge($userIds, array_column($group['rows'], 'user_id'));
+        }
+
+        return view('reservations/admin/logs', [
+            'rows'    => $rows,
+            'alerts'  => $alerts,
+            'recent'  => $recent,
+            'filters' => $filters,
+            'page'    => $page,
+            'pages'   => $pages,
+            'total'   => $total,
+            'users'   => (new UserDirectory())->names($userIds),
+            'rooms'   => new RoomDirectory(),
         ]);
     }
 

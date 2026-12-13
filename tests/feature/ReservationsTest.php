@@ -107,6 +107,40 @@ final class ReservationsTest extends CIUnitTestCase
         return $this->call('POST', $path, $data + [csrf_token() => csrf_hash()]);
     }
 
+    /** 排課模組的 schedules 表（最小欄位版本；排課的 migration 已經在就沿用） */
+    private function makeSchedulesTable(): void
+    {
+        $forge = \Config\Database::forge($this->DBGroup);
+        $this->db->resetDataCache();
+        if (! $this->db->tableExists('schedules')) {
+            $this->createdTables[] = 'schedules';
+        }
+        $forge->addField([
+            'id' => ['type' => 'INT', 'unsigned' => true, 'auto_increment' => true], 'teacher_id' => ['type' => 'INT'], 'room_id' => ['type' => 'INT', 'null' => true],
+            'course_name' => ['type' => 'VARCHAR', 'constraint' => 100], 'schedule_date' => ['type' => 'DATE', 'null' => true], 'day_of_week' => ['type' => 'TINYINT', 'null' => true],
+            'start_time' => ['type' => 'TIME'], 'end_time' => ['type' => 'TIME'], 'status' => ['type' => 'VARCHAR', 'constraint' => 20, 'default' => 'pending'],
+        ]);
+        $forge->addKey('id', true);
+        $forge->createTable('schedules', true);
+    }
+
+    /** 測試環境裡 404 會直接丟例外（正式環境是 404 頁） */
+    private function notFound(callable $request): void
+    {
+        try {
+            $request();
+            $this->fail('應該是 404');
+        } catch (\CodeIgniter\Exceptions\PageNotFoundException) {
+            $this->addToAssertionCount(1);
+        }
+    }
+
+    /** @return list<array<string, mixed>> 操作紀錄，舊的在前 */
+    private function audit(array $where = []): array
+    {
+        return $this->db->table('reservation_audit_logs')->where($where)->orderBy('id')->get()->getResultArray();
+    }
+
     public function testGuestIsSentToLogin(): void
     {
         $this->get('reservations')->assertRedirectTo(site_url('login'));
@@ -192,18 +226,7 @@ final class ReservationsTest extends CIUnitTestCase
 
     public function testCourseFromSchedulingModuleBlocksReservation(): void
     {
-        $forge = \Config\Database::forge($this->DBGroup);
-        $this->db->resetDataCache();
-        if (! $this->db->tableExists('schedules')) {
-            $this->createdTables[] = 'schedules';
-        }
-        $forge->addField([
-            'id' => ['type' => 'INT', 'unsigned' => true, 'auto_increment' => true], 'teacher_id' => ['type' => 'INT'], 'room_id' => ['type' => 'INT', 'null' => true],
-            'course_name' => ['type' => 'VARCHAR', 'constraint' => 100], 'schedule_date' => ['type' => 'DATE', 'null' => true], 'day_of_week' => ['type' => 'TINYINT', 'null' => true],
-            'start_time' => ['type' => 'TIME'], 'end_time' => ['type' => 'TIME'], 'status' => ['type' => 'VARCHAR', 'constraint' => 20, 'default' => 'pending'],
-        ]);
-        $forge->addKey('id', true);
-        $forge->createTable('schedules', true);
+        $this->makeSchedulesTable();
         $this->db->table('schedules')->insert(['teacher_id' => 1, 'room_id' => 1, 'course_name' => '軟體工程', 'schedule_date' => $this->date, 'day_of_week' => (int) date('N', strtotime($this->date)), 'start_time' => '10:00:00', 'end_time' => '12:00:00', 'status' => 'approved']);
         $this->db->table('schedules')->insert(['teacher_id' => 1, 'room_id' => 2, 'course_name' => '已退件課', 'schedule_date' => $this->date, 'day_of_week' => 1, 'start_time' => '09:00:00', 'end_time' => '12:00:00', 'status' => 'rejected']);
 
@@ -451,5 +474,245 @@ final class ReservationsTest extends CIUnitTestCase
         $response = $this->actingAs($this->member)->get('reservations/new')->response();
         $this->assertSame('SAMEORIGIN', $response->getHeaderLine('X-Frame-Options'));
         $this->assertSame('nosniff', $response->getHeaderLine('X-Content-Type-Options'));
+    }
+
+    // ---------- 先選時段再選教室：空位查詢 ----------
+
+    public function testAvailabilityListsRoomStatesAndItemsLeftWithoutPrivateDetails(): void
+    {
+        $this->book($this->member, ['purpose' => '私人讀書會', 'items' => [1 => 1]]);   // M101 9–11，借 1 支投影筆
+
+        $result = $this->actingAs($this->other)->get('reservations/availability', ['date' => $this->date, 'start_hour' => 10, 'end_hour' => 12]);
+        $result->assertOK();
+        $data = json_decode($result->getJSON(), true);
+        $this->assertSame('booked', $data['rooms'][1]['state']);
+        $this->assertStringContainsString('09:00–11:00', $data['rooms'][1]['text']);
+        $this->assertSame('free', $data['rooms'][2]['state']);
+        $this->assertSame(1, $data['items'][1]);   // 庫存 2，同時段借走 1
+        $this->assertStringNotContainsString('私人讀書會', $result->getJSON());
+        $this->assertStringNotContainsString('member1', $result->getJSON());
+
+        // 緊接在後的時段兩間都可以借、器材全數可借
+        $data = json_decode($this->actingAs($this->other)->get('reservations/availability', ['date' => $this->date, 'start_hour' => 11, 'end_hour' => 12])->getJSON(), true);
+        $this->assertSame('free', $data['rooms'][1]['state']);
+        $this->assertSame(2, $data['items'][1]);
+    }
+
+    public function testAvailabilityShowsCourseAndRejectsBadWindows(): void
+    {
+        $this->makeSchedulesTable();
+        $this->db->table('schedules')->insert(['teacher_id' => 1, 'room_id' => 2, 'course_name' => '軟體工程', 'schedule_date' => $this->date, 'day_of_week' => (int) date('N', strtotime($this->date)), 'start_time' => '10:00', 'end_time' => '12:00', 'status' => 'approved']);
+        $data = json_decode($this->actingAs($this->member)->get('reservations/availability', ['date' => $this->date, 'start_hour' => 9, 'end_hour' => 11])->getJSON(), true);
+        $this->assertSame('course', $data['rooms'][2]['state']);
+        $this->assertStringContainsString('軟體工程', $data['rooms'][2]['text']);
+
+        $bad = [
+            'past_time'    => ['date' => TimeSlot::now()->subDays(1)->toDateString(), 'start_hour' => 9, 'end_hour' => 10],
+            'too_far'      => ['date' => TimeSlot::now()->addDays(TimeSlot::MAX_DAYS_AHEAD + 5)->toDateString(), 'start_hour' => 9, 'end_hour' => 10],
+            'invalid_time' => ['date' => $this->date, 'start_hour' => 12, 'end_hour' => 10],
+            'invalid_date' => ['date' => '2026-02-30', 'start_hour' => 9, 'end_hour' => 10],
+        ];
+        foreach ($bad as $reason => $query) {
+            $result = $this->actingAs($this->member)->get('reservations/availability', $query);
+            $result->assertStatus(400);
+            $this->assertContains($reason, json_decode($result->getJSON(), true)['reasons'], $reason);
+        }
+
+        auth('session')->getAuthenticator()->logout();
+        $this->get('reservations/availability', ['date' => $this->date, 'start_hour' => 9, 'end_hour' => 10])->assertRedirectTo(site_url('login'));
+    }
+
+    // ---------- 操作紀錄：一般、注意、異常 ----------
+
+    public function testNormalFlowIsLoggedAsInfo(): void
+    {
+        $id = $this->book($this->member);
+        (new ReservationService())->approve((int) $this->admin->id, $id);
+
+        $rows = $this->audit(['reservation_id' => $id]);
+        $this->assertSame(['created', 'approved'], array_column($rows, 'event'));
+        $this->assertSame(['info', 'info'], array_column($rows, 'level'));
+        $this->assertSame('1', (string) $rows[0]['room_id']);
+        $this->assertSame($this->date, $rows[0]['date']);
+    }
+
+    public function testBlockedBookingsAreLoggedWithReasonsButNoPurpose(): void
+    {
+        $this->book($this->member, ['items' => [1 => 2]]);   // 9–11，投影筆全借走
+
+        $cases = [
+            'room_booked' => ['purpose' => '秘密一'],
+            'stock_short' => ['room_id' => 2, 'purpose' => '秘密二', 'items' => [1 => 1]],
+            'past_time'   => ['date' => TimeSlot::now()->subDays(1)->toDateString(), 'purpose' => '秘密三'],
+            'invalid_room' => ['room_id' => 99, 'purpose' => '秘密四'],
+        ];
+        foreach ($cases as $reason => $overrides) {
+            try {
+                $this->book($this->other, $overrides);
+                $this->fail($reason . ' 應該被擋');
+            } catch (\App\Libraries\Reservations\ReservationException $e) {
+                $this->assertContains($reason, $e->reasons, $reason);
+            }
+        }
+
+        $rows = $this->audit(['event' => 'booking_blocked']);
+        $this->assertCount(4, $rows);
+        foreach ($rows as $i => $row) {
+            $this->assertSame('warning', $row['level']);
+            $this->assertSame('blocked', $row['category']);
+            $this->assertSame((string) $this->other->id, (string) $row['actor_id']);
+            $this->assertStringContainsString(array_keys($cases)[$i], $row['reasons']);
+            $this->assertStringNotContainsString('秘密', $row['message']);
+        }
+        $this->assertSame('99', (string) $rows[3]['room_id'], '不存在的教室編號照記（格式正確），方便追查');
+    }
+
+    public function testPendingLimitIsLogged(): void
+    {
+        for ($h = 8; $h < 8 + ReservationService::MAX_PENDING_PER_USER; $h++) {
+            $this->book($this->member, ['start_hour' => $h, 'end_hour' => $h + 1]);
+        }
+        try {
+            $this->book($this->member, ['start_hour' => 18, 'end_hour' => 19]);
+            $this->fail('應該超過待審上限');
+        } catch (\App\Libraries\Reservations\ReservationException $e) {
+            $this->assertSame(['pending_limit'], $e->reasons);
+        }
+        $this->assertSame('pending_limit', $this->audit(['event' => 'booking_blocked'])[0]['reasons']);
+    }
+
+    public function testCancellingSomeoneElsesReservationIsLoggedAsDanger(): void
+    {
+        $id = $this->book($this->member);
+
+        $this->notFound(fn () => $this->actingAs($this->other)->post('reservations/' . $id . '/cancel'));
+
+        $row = $this->audit(['event' => 'forbidden_action'])[0] ?? null;
+        $this->assertNotNull($row);
+        $this->assertSame('danger', $row['level']);
+        $this->assertSame('not_owner', $row['reasons']);
+        $this->assertSame((string) $this->other->id, (string) $row['actor_id']);
+        $this->seeInDatabase('reservations', ['id' => $id, 'status' => 'pending']);
+    }
+
+    public function testSelfReviewIsLoggedAsDanger(): void
+    {
+        $own = $this->book($this->admin);
+        $this->actingAs($this->admin)->post('reservations/admin/' . $own . '/approve');
+
+        $row = $this->audit(['event' => 'forbidden_action'])[0];
+        $this->assertSame('danger', $row['level']);
+        $this->assertSame('self_review', $row['reasons']);
+    }
+
+    public function testStaleClickIsWarningButImpossibleTransitionIsDanger(): void
+    {
+        // 管理員畫面還開著，使用者先取消了：畫面過期，注意
+        $cancelled = $this->book($this->member);
+        (new ReservationService())->cancel((int) $this->member->id, $cancelled);
+        $this->actingAs($this->admin)->post('reservations/admin/' . $cancelled . '/approve');
+        $stale = $this->audit(['reservation_id' => $cancelled, 'event' => 'action_blocked'])[0];
+        $this->assertSame(['warning', 'stale'], [$stale['level'], $stale['reasons']]);
+
+        // 還在待審就送「註記歸還」：正常畫面不會有這個按鈕，異常
+        $pending = $this->book($this->member, ['room_id' => 2]);
+        $this->actingAs($this->admin)->post('reservations/admin/' . $pending . '/return');
+        $bad = $this->audit(['reservation_id' => $pending, 'event' => 'invalid_transition'])[0];
+        $this->assertSame(['danger', 'never_in_state'], [$bad['level'], $bad['reasons']]);
+        $this->seeInDatabase('reservations', ['id' => $pending, 'status' => 'pending']);
+    }
+
+    public function testRejectWithoutCommentIsWarning(): void
+    {
+        $id = $this->book($this->member);
+        $this->actingAs($this->admin)->post('reservations/admin/' . $id . '/reject', ['comment' => '  ']);
+
+        $row = $this->audit(['event' => 'action_blocked'])[0];
+        $this->assertSame(['warning', 'comment_required'], [$row['level'], $row['reasons']]);
+        $this->seeInDatabase('reservations', ['id' => $id, 'status' => 'pending']);
+    }
+
+    public function testNonAdminOpeningAdminPagesIsLoggedAsDanger(): void
+    {
+        $id = $this->book($this->other);
+        $this->actingAs($this->member)->get('reservations/admin/' . $id)->assertRedirect();
+        $this->actingAs($this->member)->post('reservations/items', ['name' => '偷加', 'quantity' => 1])->assertRedirect();
+
+        $rows = $this->audit(['event' => 'forbidden_page']);
+        $this->assertCount(2, $rows);
+        $this->assertSame(['danger', 'danger'], array_column($rows, 'level'));
+        $this->assertSame(['GET', 'POST'], array_column($rows, 'method'));
+        $this->assertSame('/reservations/admin/' . $id, $rows[0]['path']);
+        $this->assertSame((string) $id, (string) $rows[0]['reservation_id']);
+        $this->assertSame((string) $this->member->id, (string) $rows[0]['actor_id']);
+
+        // 管理員自己進去不會記
+        $this->actingAs($this->admin)->get('reservations/admin')->assertOK();
+        $this->assertCount(2, $this->audit(['event' => 'forbidden_page']));
+    }
+
+    public function testItemChangesAreLoggedAndStockBelowBookedIsWarning(): void
+    {
+        $this->book($this->member, ['items' => [1 => 2]]);
+
+        $this->actingAs($this->admin)->post('reservations/items', ['name' => '延長線', 'quantity' => 3]);
+        $this->actingAs($this->admin)->post('reservations/items/1', ['name' => '投影筆', 'quantity' => 1]);
+        $this->actingAs($this->admin)->post('reservations/items/1', ['name' => '投影筆', 'quantity' => 1]);   // 沒改東西不記
+
+        $rows = $this->audit(['category' => 'item']);
+        $this->assertSame(['item_created', 'item_updated'], array_column($rows, 'event'));
+        $this->assertSame('info', $rows[0]['level']);
+        $this->assertSame('warning', $rows[1]['level']);
+        $this->assertSame('stock_below_booked', $rows[1]['reasons']);
+        $this->assertStringContainsString('已借出 2 個', $rows[1]['message']);
+    }
+
+    public function testLogsPageIsAdminOnlyAndFiltersByLevel(): void
+    {
+        $id = $this->book($this->member, ['purpose' => '<b>x</b>']);
+        $this->notFound(fn () => $this->actingAs($this->other)->post('reservations/' . $id . '/cancel'));   // 異常
+
+        $page = $this->actingAs($this->admin)->get('reservations/admin/logs');
+        $page->assertOK();
+        $body = $page->response()->getBody();
+        $this->assertStringContainsString('越權操作', $body);
+        $this->assertStringContainsString('送出申請', $body);
+
+        $danger = $this->actingAs($this->admin)->get('reservations/admin/logs', ['level' => 'danger'])->response()->getBody();
+        $this->assertStringContainsString('越權操作', $danger);
+        $this->assertStringNotContainsString('<strong>送出申請</strong>', $danger);
+
+        // 不合法的篩選值當作沒篩選，不會出錯
+        $this->actingAs($this->admin)->get('reservations/admin/logs', ['level' => "danger' OR 1=1", 'from' => 'x', 'page' => '-3'])->assertOK();
+
+        $this->actingAs($this->member)->get('reservations/admin/logs')->assertRedirect();
+    }
+
+    public function testAlertsFindStuckReservations(): void
+    {
+        $yesterday = TimeSlot::now()->subDays(1)->toDateString();
+        $base      = ['user_id' => $this->member->id, 'room_id' => 1, 'date' => $yesterday, 'start_time' => '09:00:00', 'end_time' => '10:00:00', 'purpose' => 'x'];
+        $this->db->table('reservations')->insertBatch([
+            $base + ['status' => 'checked_out'],
+            $base + ['status' => 'approved', 'room_id' => 2],
+            $base + ['status' => 'pending', 'start_time' => '11:00:00', 'end_time' => '12:00:00'],
+            $base + ['status' => 'returned', 'start_time' => '13:00:00', 'end_time' => '14:00:00'],
+        ]);
+        $future = $this->book($this->other);
+        (new ReservationService())->approve((int) $this->admin->id, $future);
+        // 核准之後排課才加了同時段的課
+        $this->makeSchedulesTable();
+        $this->db->table('schedules')->insert(['teacher_id' => 1, 'room_id' => 1, 'course_name' => '臨時加課', 'schedule_date' => $this->date, 'day_of_week' => (int) date('N', strtotime($this->date)), 'start_time' => '10:00:00', 'end_time' => '12:00:00', 'status' => 'approved']);
+
+        $alerts = (new \App\Libraries\Reservations\ReservationAlerts())->current();
+        $this->assertSame(1, $alerts['not_returned']['total']);
+        $this->assertSame(1, $alerts['not_picked_up']['total']);
+        $this->assertSame(1, $alerts['pending_started']['total']);
+        $this->assertSame(1, $alerts['course_conflict']['total']);
+        $this->assertSame('臨時加課', $alerts['course_conflict']['rows'][0]['course_name']);
+
+        $body = $this->actingAs($this->admin)->get('reservations/admin/logs')->response()->getBody();
+        $this->assertStringContainsString('逾期未歸還', $body);
+        $this->assertStringContainsString('臨時加課', $body);
     }
 }

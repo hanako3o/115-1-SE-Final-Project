@@ -21,5 +21,6 @@ $meta  = array_filter([
         <span class="rsv-room-code"><?= esc($big) ?></span>
         <?php if ($small !== null): ?><span class="rsv-room-name"><?= esc($small) ?></span><?php endif ?>
         <?php if ($meta !== []): ?><span class="rsv-room-meta"><?= esc(implode(' · ', $meta)) ?></span><?php endif ?>
+        <span class="rsv-room-state" hidden></span>
     </span>
 </label>

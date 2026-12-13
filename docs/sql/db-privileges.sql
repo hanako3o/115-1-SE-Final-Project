@@ -4,7 +4,7 @@
 --   1. 網站平常用的帳號（se_app）只能讀寫資料，不能建表、刪表、改結構。
 --      就算程式哪裡出了 SQL 注入，也沒辦法 DROP TABLE 或改權限。
 --   2. 建表、改表只在跑 migration 時用另一個帳號（se_migrator）。
---   3. 稽核用的 reservation_logs 在資料庫層也只能新增、不能修改或刪除。
+--   3. 稽核用的 reservation_logs、reservation_audit_logs 在資料庫層也只能新增、不能修改或刪除。
 --
 -- 使用方式：
 --   - 把 se_final_project 換成實際資料庫名稱，兩個密碼換成各自的強密碼（不要 commit 真密碼）。
@@ -37,6 +37,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON se_final_project.items             TO 's
 GRANT SELECT, INSERT, UPDATE, DELETE ON se_final_project.reservations      TO 'se_app'@'localhost';
 GRANT SELECT, INSERT, UPDATE, DELETE ON se_final_project.reservation_items TO 'se_app'@'localhost';
 GRANT SELECT, INSERT                 ON se_final_project.reservation_logs  TO 'se_app'@'localhost';  -- 只能新增
+GRANT SELECT, INSERT                 ON se_final_project.reservation_audit_logs TO 'se_app'@'localhost';  -- 只能新增
 
 -- 模組一、模組三：依各自的資料表補上，例如
 -- GRANT SELECT, INSERT, UPDATE, DELETE ON se_final_project.rooms     TO 'se_app'@'localhost';
