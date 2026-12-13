@@ -69,4 +69,41 @@ final class AccountHomeTest extends CIUnitTestCase
             auth('session')->getAuthenticator()->logout();
         }
     }
+
+    public function testHomeShowsMyCurrentAndOverdueReservationsOnly(): void
+    {
+        $me    = $this->makeUser('member1', 'member');
+        $other = $this->makeUser('member2', 'member');
+        $now   = \App\Libraries\Reservations\TimeSlot::now();
+        $next  = $now->addDays(3)->toDateString();
+        $past  = $now->subDays(2)->toDateString();
+        $row   = static fn (int $user, string $date, string $status, string $purpose) => [
+            'user_id' => $user, 'room_id' => 1, 'date' => $date, 'start_time' => '09:00:00', 'end_time' => '11:00:00', 'purpose' => $purpose, 'status' => $status,
+        ];
+        $this->db->table('items')->insert(['name' => '投影筆', 'quantity' => 2]);
+        $this->db->table('reservations')->insertBatch([
+            $row((int) $me->id, $next, 'approved', 'a'),
+            $row((int) $me->id, $past, 'checked_out', 'b'),   // 逾期未歸還
+            $row((int) $me->id, $past, 'returned', 'c'),      // 已結束，不顯示
+            $row((int) $me->id, $next, 'cancelled', 'd'),     // 已取消，不顯示
+            $row((int) $other->id, $next, 'pending', 'e'),    // 別人的，不顯示
+        ]);
+        $this->db->table('reservation_items')->insert(['reservation_id' => 1, 'item_id' => 1, 'qty' => 2]);
+
+        $body = $this->actingAs($me)->get('account')->response()->getBody();
+        $this->assertStringContainsString('我借的教室', $body);
+        preg_match('#<ul class="my-rsv-list">.*?</ul>#s', $body, $m);
+        $this->assertSame(2, substr_count($m[0], '<li class="my-rsv-item'));
+        $this->assertStringContainsString('逾期未歸還', $m[0]);
+        $this->assertStringContainsString('已核准', $m[0]);
+        $this->assertStringContainsString('投影筆 × 2', $m[0]);
+        $this->assertStringContainsString(date('n/j', strtotime($next)), $m[0]);
+        $this->assertStringNotContainsString('待審核', $m[0], '別人的待審不該出現');
+        $this->assertStringContainsString('home.css', $body);   // 網址在屬性裡會被轉碼，只比對檔名
+        // 管理員頁：功能入口在前，我借的教室在後
+        auth('session')->getAuthenticator()->logout();
+        $admin = $this->actingAs($this->makeUser('admin1', 'admin'))->get('account')->response()->getBody();
+        $this->assertLessThan(strpos($admin, 'my-rsv'), strpos($admin, 'member-services'));
+        $this->assertStringContainsString('目前沒有借用中或待審核的教室', $admin);
+    }
 }
