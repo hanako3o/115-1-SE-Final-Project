@@ -370,4 +370,72 @@ final class SchedulingTest extends CIUnitTestCase
         $blocked->assertRedirectTo(url_to('schedules'));
         $this->assertNull($model->where('course_name', '每週二衝突課')->first());
     }
+
+    public function testAdminQuickApproveRejectAndTeacherCannotSelfApprove(): void
+    {
+        $model = new ScheduleModel();
+        $id = (int) $model->insert([
+            'teacher_id'    => (int) $this->teacherA->id,
+            'room_id'       => 1,
+            'course_name'   => '一鍵審核測試課',
+            'schedule_date' => null,
+            'day_of_week'   => 4,
+            'start_time'    => '09:10:00',
+            'end_time'      => '12:00:00',
+            'status'        => 'pending',
+        ], true);
+
+        // 教師不能透過 quick_status 自行核准
+        $this->actingAs($this->teacherA)->postForm('schedules/update/' . $id, [
+            'course_name'   => '一鍵審核測試課',
+            'room_id'       => 1,
+            'schedule_type' => 'weekly',
+            'day_of_week'   => 4,
+            'start_time'    => '09:10',
+            'end_time'      => '12:00',
+            'quick_status'  => 'approved',
+        ])->assertRedirectTo(url_to('schedules'));
+        $this->assertSame('pending', $model->find($id)['status']);
+
+        // 管理員頁面應顯示節次快選、搜尋與核准／退件按鈕
+        $adminPage = $this->actingAs($this->admin)->get('scheduling');
+        $adminPage->assertOK();
+        $adminPage->assertSee('暨大節次快選');
+        $adminPage->assertSee('搜尋課程');
+        $adminPage->assertSee('日曆顯示教室已借用');
+        $adminPage->assertSee('value="approved"');
+        $adminPage->assertSee('value="rejected"');
+
+        // 管理員一鍵核准
+        $approve = $this->actingAs($this->admin)->postForm('schedules/update/' . $id, [
+            'teacher_id'    => $this->teacherA->id,
+            'course_name'   => '一鍵審核測試課',
+            'room_id'       => 1,
+            'schedule_type' => 'weekly',
+            'day_of_week'   => 4,
+            'start_time'    => '09:10',
+            'end_time'      => '12:00',
+            'status'        => 'pending',
+            'quick_status'  => 'approved',
+        ]);
+        $approve->assertRedirectTo(url_to('schedules'));
+        $approve->assertSessionHas('message', '已核准該筆排課！');
+        $this->assertSame('approved', $model->find($id)['status']);
+
+        // 管理員一鍵退件
+        $reject = $this->actingAs($this->admin)->postForm('schedules/update/' . $id, [
+            'teacher_id'    => $this->teacherA->id,
+            'course_name'   => '一鍵審核測試課',
+            'room_id'       => 1,
+            'schedule_type' => 'weekly',
+            'day_of_week'   => 4,
+            'start_time'    => '09:10',
+            'end_time'      => '12:00',
+            'status'        => 'approved',
+            'quick_status'  => 'rejected',
+        ]);
+        $reject->assertRedirectTo(url_to('schedules'));
+        $reject->assertSessionHas('message', '已退件該筆排課！');
+        $this->assertSame('rejected', $model->find($id)['status']);
+    }
 }

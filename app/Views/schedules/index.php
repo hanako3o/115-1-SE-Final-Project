@@ -8,6 +8,8 @@ $weekdayLabels = $weekdayLabels ?? [
     6 => '週六',
     7 => '週日',
 ];
+$periodOptions = $periodOptions ?? \App\Libraries\Reservations\TimeSlot::PERIODS;
+$activeReservations = $activeReservations ?? [];
 
 /**
  * 依排課日期推算台灣大專學期代碼與顯示文字（例：2026-09-15 -> 115-1 / 115 學年第 1 學期）
@@ -123,7 +125,10 @@ $schedulingConfig = [
     'csrfHash'      => csrf_hash(),
     'isAdmin'       => (bool) $isAdmin,
     'dragUpdateUrl' => site_url('schedules/drag-update'),
+    'weekdayLabels' => $weekdayLabels,
+    'periods'       => $periodOptions,
     'events'        => $calendarEvents,
+    'reservations'  => $activeReservations,
 ];
 
 $oldScheduleType = (string) old('schedule_type', 'weekly');
@@ -155,8 +160,8 @@ $oldRoomId    = (string) old('room_id', '');
             </div>
             <p>
                 <?= $isAdmin
-                    ? '檢視全校週課表、指派授課老師與審核狀態，支援每週固定上課與單次日期排課，並可直接於週日曆拖曳調整時段。'
-                    : '登記每週固定志願排課（或單次指定日期）、檢視全校週課表，並隨時修改尚未定案的排課申請。' ?>
+                    ? '檢視全校週課表、指派授課老師與一鍵審核狀態，支援每週固定上課與單次日期，並可於週日曆框選時段或拖曳調整。'
+                    : '登記每週固定志願排課（或單次指定日期），可直接於週日曆框選空白時段快速填表，並即時檢視教室已借用時段。' ?>
             </p>
         </div>
         <div class="sched-heading-actions">
@@ -167,9 +172,13 @@ $oldRoomId    = (string) old('room_id', '');
         </div>
     </div>
 
-    <!-- 學期與條件篩選工具列 -->
+    <!-- 學期、條件篩選與搜尋工具列 -->
     <section class="sched-toolbar" aria-label="排課篩選工具列">
         <div class="sched-filters">
+            <div class="sched-filter-field">
+                <label for="filter-keyword">搜尋課程</label>
+                <input id="filter-keyword" type="search" class="sched-input" placeholder="輸入課程名稱或老師…">
+            </div>
             <div class="sched-filter-field">
                 <label for="filter-semester">學期／類型</label>
                 <select id="filter-semester" class="sched-select">
@@ -211,35 +220,44 @@ $oldRoomId    = (string) old('room_id', '');
             <?php endif ?>
         </div>
         <div class="sched-toolbar-actions">
+            <label class="sched-toggle-check" for="filter-show-reservations">
+                <input id="filter-show-reservations" type="checkbox" checked>
+                <span>日曆顯示教室已借用（<?= count($activeReservations) ?>）</span>
+            </label>
             <button type="button" id="filter-reset" class="sched-btn sched-btn-secondary" disabled>重設篩選</button>
         </div>
     </section>
 
-    <!-- 狀態圖例 -->
-    <div class="sched-legend-bar" aria-label="排課狀態圖例">
-        <ul class="sched-legend">
-            <li class="sched-legend-item">
+    <!-- 可點擊的狀態圖例與快速篩選列 -->
+    <div class="sched-legend-bar" aria-label="排課狀態圖例與快速篩選">
+        <div class="sched-legend" role="group" aria-label="依狀態快速篩選">
+            <button type="button" class="sched-legend-btn" data-legend-status="approved" aria-pressed="false">
                 <span class="sched-swatch is-approved" aria-hidden="true"></span>
                 <span>已核准</span>
                 <span class="sched-legend-count">（<?= $statusCounts['approved'] ?>）</span>
-            </li>
-            <li class="sched-legend-item">
+            </button>
+            <button type="button" class="sched-legend-btn" data-legend-status="pending" aria-pressed="false">
                 <span class="sched-swatch is-pending" aria-hidden="true"></span>
                 <span>待審核</span>
                 <span class="sched-legend-count">（<?= $statusCounts['pending'] ?>）</span>
-            </li>
-            <li class="sched-legend-item">
+            </button>
+            <button type="button" class="sched-legend-btn" data-legend-status="rejected" aria-pressed="false">
                 <span class="sched-swatch is-rejected" aria-hidden="true"></span>
                 <span>已退件</span>
                 <span class="sched-legend-count">（<?= $statusCounts['rejected'] ?>）</span>
-            </li>
+            </button>
             <?php if ($isAdmin): ?>
-                <li class="sched-legend-item">
+                <button type="button" class="sched-legend-btn" data-legend-conflict="1" aria-pressed="false">
                     <span class="sched-swatch is-conflict" aria-hidden="true"></span>
-                    <a href="#conflict-section">時間衝堂（<?= count($conflicts) ?>）</a>
-                </li>
+                    <span>僅看衝堂</span>
+                    <span class="sched-legend-count">（<?= count($conflicts) ?>）</span>
+                </button>
             <?php endif ?>
-        </ul>
+            <span class="sched-legend-item">
+                <span class="sched-swatch is-reservation" aria-hidden="true"></span>
+                <span>教室已借用（不可重疊）</span>
+            </span>
+        </div>
         <p id="sched-filter-summary" class="sched-summary-text">目前顯示全校 <?= count($calendarEvents) ?> 筆排課</p>
     </div>
 
@@ -294,15 +312,15 @@ $oldRoomId    = (string) old('room_id', '');
         </section>
     <?php endif ?>
 
-    <!-- 週日曆檢視（管理員可直接滑鼠 Drag & Drop 拖曳修改） -->
+    <!-- 週日曆檢視（支援框選空白時段快速填表；管理員可直接拖曳修改） -->
     <section id="calendar-section" class="sched-section" aria-labelledby="calendar-heading">
         <div class="sched-card">
             <div class="sched-card-header">
                 <h2 id="calendar-heading">全校排課週日曆總覽</h2>
                 <p class="sched-card-subtitle">
                     <?= $isAdmin
-                        ? '標記「[每週]」為每週固定上課課程；管理員可直接拖曳方塊或拉動邊緣調整星期／日期與時段。'
-                        : '標記「[每週]」為每週固定上課課程；點擊方塊可檢視詳細資訊並快速跳至編輯列。' ?>
+                        ? '在空白格點選或拖曳框選可快速帶入新增表單；現有課程可直接拖曳調整星期／時間，灰色虛線為教室既有借用時段。'
+                        : '在空白格點選或拖曳框選即可自動帶入下方排課表單；灰色虛線為教室既有借用時段（不可重疊）。' ?>
                 </p>
             </div>
             <div class="sched-card-body">
@@ -329,18 +347,45 @@ $oldRoomId    = (string) old('room_id', '');
         </div>
     </section>
 
-    <!-- 新增排課表單（管理員可指派給任意老師） -->
+    <!-- 新增排課表單（含暨大節次快選與日曆框選自動帶入） -->
     <section id="create-schedule-section" class="sched-section" aria-labelledby="create-schedule-heading">
         <div class="sched-card">
             <div class="sched-card-header">
                 <h2 id="create-schedule-heading"><?= $isAdmin ? '新增課程並指派老師' : '登記志願排課時段' ?></h2>
                 <p class="sched-card-subtitle">
                     <?= $isAdmin
-                        ? '預設為每週固定上課（選星期幾即每週重複），亦可切換為單次指定日期。'
-                        : '預設為每週固定上課（選星期幾即每週重複），送出後將進入「待審核」狀態。' ?>
+                        ? '預設為每週固定上課（選星期幾即每週重複），可用「暨大節次快選」或於上方日曆框選空白時段自動帶入。'
+                        : '預設為每週固定上課，可用「暨大節次快選」或於上方週日曆直接框選空白時段，送出後將進入「待審核」狀態。' ?>
                 </p>
             </div>
             <div class="sched-card-body">
+                <div id="create-prefill-notice" class="sched-alert is-success" role="status" hidden></div>
+
+                <div class="sched-period-helper" aria-label="暨大節次快速套用">
+                    <span class="sched-period-title">暨大節次快選（選填）：</span>
+                    <div class="sched-period-controls">
+                        <span class="sched-period-pair">
+                            <label for="new-start-period">從</label>
+                            <select id="new-start-period" class="sched-select">
+                                <option value="">選擇開始節次</option>
+                                <?php foreach ($periodOptions as $pCode => [$pStart, $pEnd]): ?>
+                                    <option value="<?= esc($pCode, 'attr') ?>"><?= esc($pCode) ?> 節（<?= esc($pStart) ?>–<?= esc($pEnd) ?>）</option>
+                                <?php endforeach ?>
+                            </select>
+                        </span>
+                        <span class="sched-period-pair">
+                            <label for="new-end-period">到</label>
+                            <select id="new-end-period" class="sched-select">
+                                <option value="">選擇結束節次</option>
+                                <?php foreach ($periodOptions as $pCode => [$pStart, $pEnd]): ?>
+                                    <option value="<?= esc($pCode, 'attr') ?>"><?= esc($pCode) ?> 節（<?= esc($pStart) ?>–<?= esc($pEnd) ?>）</option>
+                                <?php endforeach ?>
+                            </select>
+                        </span>
+                        <button type="button" id="apply-period-btn" class="sched-btn sched-btn-secondary">套用節次時間</button>
+                    </div>
+                </div>
+
                 <form id="schedule-create-form" action="<?= esc(site_url('schedules/create'), 'attr') ?>" method="post" data-schedule-type-scope>
                     <?= csrf_field() ?>
                     <div class="sched-form-grid">
@@ -418,13 +463,13 @@ $oldRoomId    = (string) old('room_id', '');
                 </h2>
                 <p class="sched-card-subtitle">
                     <?= $isAdmin
-                        ? '可直接於列表中調整老師、教室、排課方式（每週固定／單次日期）、時段與審核狀態，修改後點選「儲存」。'
+                        ? '待審核課程可直接點「核准」或「退件」快速處理；亦可調整欄位後點選「儲存」。'
                         : '僅顯示並可調整您本人的排課申請；修改內容後將重新送出審核。' ?>
                 </p>
             </div>
             <div class="sched-card-body">
                 <?php if (empty($schedules)): ?>
-                    <p class="sched-empty">目前尚無排課資料，請從上方表單登記第一筆排課。</p>
+                    <p class="sched-empty">目前尚無排課資料，請從上方表單或於週日曆框選空白時段登記第一筆排課。</p>
                 <?php else: ?>
                     <p class="sched-list-caption">
                         <?= $isAdmin ? '全校排課紀錄' : '我的排課紀錄' ?>（目前顯示 <span id="schedule-visible-count"><?= count($schedules) ?></span> / <?= count($schedules) ?> 筆）
@@ -442,12 +487,17 @@ $oldRoomId    = (string) old('room_id', '');
                             $rowConflicts = $conflictReasonsById[$rowId] ?? [];
                             $hasConflict = $rowConflicts !== [];
                             $rowClass = $hasConflict ? 'is-conflict' : ($rowStatus === 'pending' ? 'is-pending' : '');
+                            $rowSearchText = mb_strtolower(
+                                trim((string) $row['course_name'] . ' ' . ($row['teacher_name'] ?? '') . ' ' . ($roomOptions[$row['room_id']] ?? ''))
+                            );
                             ?>
                             <li id="schedule-row-<?= $rowId ?>"
                                 class="sched-list-item <?= $rowClass ?>"
                                 data-schedule-row
                                 data-schedule-type-scope
                                 data-is-weekly="<?= $rowIsWeekly ? '1' : '0' ?>"
+                                data-has-conflict="<?= $hasConflict ? '1' : '0' ?>"
+                                data-search="<?= esc($rowSearchText, 'attr') ?>"
                                 data-semester="<?= esc($rowSem['key'], 'attr') ?>"
                                 data-room-id="<?= (int) ($row['room_id'] ?? 0) ?>"
                                 data-status="<?= esc($rowStatus, 'attr') ?>"
@@ -471,7 +521,13 @@ $oldRoomId    = (string) old('room_id', '');
                                     <div class="sched-row-actions">
                                         <form id="<?= $editForm ?>" action="<?= esc(site_url('schedules/update/' . $rowId), 'attr') ?>" method="post">
                                             <?= csrf_field() ?>
-                                            <button type="submit" class="sched-btn sched-btn-primary">儲存</button>
+                                            <?php if ($isAdmin && $rowStatus === 'pending'): ?>
+                                                <button type="submit" name="quick_status" value="approved" class="sched-btn sched-btn-primary">核准</button>
+                                                <button type="submit" name="quick_status" value="rejected" class="sched-btn sched-btn-danger">退件</button>
+                                                <button type="submit" class="sched-btn sched-btn-secondary">儲存</button>
+                                            <?php else: ?>
+                                                <button type="submit" class="sched-btn sched-btn-primary">儲存</button>
+                                            <?php endif ?>
                                         </form>
                                         <form action="<?= esc(site_url('schedules/delete/' . $rowId), 'attr') ?>" method="post" onsubmit="return confirm('確定要刪除此排課嗎？');">
                                             <?= csrf_field() ?>

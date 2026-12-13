@@ -94,14 +94,18 @@ class SchedulesController extends BaseController
             }
         }
 
+        $activeReservations = $this->activeReservationsForCalendar($db, $roomOptions);
+
         return view('schedules/index', [
-            'schedules'     => $mySchedules,
-            'allSchedules'  => $allSchedules,
-            'conflicts'     => $conflicts,
-            'users'         => $users,
-            'isAdmin'       => $isAdmin,
-            'roomOptions'   => $roomOptions,
-            'weekdayLabels' => self::WEEKDAY_LABELS,
+            'schedules'          => $mySchedules,
+            'allSchedules'       => $allSchedules,
+            'conflicts'          => $conflicts,
+            'users'              => $users,
+            'isAdmin'            => $isAdmin,
+            'roomOptions'        => $roomOptions,
+            'weekdayLabels'      => self::WEEKDAY_LABELS,
+            'periodOptions'      => TimeSlot::PERIODS,
+            'activeReservations' => $activeReservations,
         ]);
     }
 
@@ -173,6 +177,7 @@ class SchedulesController extends BaseController
             return redirect()->route('schedules')->with('error', $updateData);
         }
 
+        $quickStatus = null;
         if ($isAdmin) {
             if ($this->request->getPost('teacher_id')) {
                 $requestedTeacherId = TimeSlot::positiveInt($this->request->getPost('teacher_id'));
@@ -181,9 +186,15 @@ class SchedulesController extends BaseController
                 }
                 $updateData['teacher_id'] = $requestedTeacherId;
             }
-            $status = $this->request->getPost('status');
+            $requestedQuick = $this->request->getPost('quick_status');
+            $status = in_array($requestedQuick, ['approved', 'rejected'], true)
+                ? $requestedQuick
+                : $this->request->getPost('status');
             if (in_array($status, ['pending', 'approved', 'rejected'], true)) {
                 $updateData['status'] = $status;
+                if (in_array($requestedQuick, ['approved', 'rejected'], true)) {
+                    $quickStatus = $requestedQuick;
+                }
             }
         } else {
             // 一般老師修改排課內容後，狀態必須重回 pending 重新審核
@@ -194,7 +205,15 @@ class SchedulesController extends BaseController
             return redirect()->route('schedules')->with('error', '排課儲存失敗。');
         }
 
-        return redirect()->route('schedules')->with('message', $isAdmin ? '課程排課已更新！' : '課程排課已更新，並重新送出審核！');
+        if ($quickStatus === 'approved') {
+            $message = '已核准該筆排課！';
+        } elseif ($quickStatus === 'rejected') {
+            $message = '已退件該筆排課！';
+        } else {
+            $message = $isAdmin ? '課程排課已更新！' : '課程排課已更新，並重新送出審核！';
+        }
+
+        return redirect()->route('schedules')->with('message', $message);
     }
 
     public function delete($id)
@@ -346,6 +365,47 @@ class SchedulesController extends BaseController
         }
 
         return false;
+    }
+
+    /**
+     * 讀取近一週至未來三個月的有效教室借用紀錄，供週日曆以唯讀方式顯示避開撞場。
+     */
+    private function activeReservationsForCalendar($db, array $roomOptions): array
+    {
+        if (! $db->tableExists('reservations')) {
+            return [];
+        }
+
+        $from = TimeSlot::now()->subDays(7)->toDateString();
+        $to   = TimeSlot::now()->addDays(TimeSlot::MAX_DAYS_AHEAD)->toDateString();
+
+        $rows = $db->table('reservations')
+            ->select('id, room_id, date, start_time, end_time, status')
+            ->whereIn('status', ReservationModel::ACTIVE_STATUSES)
+            ->where('date >=', $from)
+            ->where('date <=', $to)
+            ->orderBy('date', 'ASC')
+            ->orderBy('start_time', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        $result = [];
+        foreach ($rows as $row) {
+            $roomId = (int) ($row['room_id'] ?? 0);
+            $statusKey = (string) ($row['status'] ?? '');
+            $result[] = [
+                'id'          => (int) $row['id'],
+                'roomId'      => $roomId,
+                'roomLabel'   => (string) ($roomOptions[$roomId] ?? "教室 #{$roomId}"),
+                'date'        => (string) $row['date'],
+                'startTime'   => TimeSlot::normalize((string) $row['start_time']),
+                'endTime'     => TimeSlot::normalize((string) $row['end_time']),
+                'rangeText'   => TimeSlot::rangeText((string) $row['start_time'], (string) $row['end_time']),
+                'statusLabel' => ReservationModel::STATUS_LABELS[$statusKey] ?? $statusKey,
+            ];
+        }
+
+        return $result;
     }
 
     /**

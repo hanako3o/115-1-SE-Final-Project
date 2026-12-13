@@ -95,7 +95,34 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: .5rem;
+    gap: .6rem .9rem;
+}
+
+.sched-toggle-check {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    min-height: 44px;
+    padding: .35rem .65rem;
+    border: 1px solid var(--line);
+    border-radius: .5rem;
+    background: #fff;
+    color: var(--ink);
+    font-size: .875rem;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.sched-toggle-check input[type="checkbox"] {
+    width: 1.1rem;
+    height: 1.1rem;
+    accent-color: var(--navy);
+    cursor: pointer;
+}
+
+.sched-toggle-check:has(input:focus-visible) {
+    outline: 2px solid var(--navy);
+    outline-offset: 2px;
 }
 
 /* 共用輸入與下拉選單 */
@@ -241,6 +268,43 @@
     color: var(--ink);
 }
 
+.sched-legend-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    min-height: 44px;
+    padding: .35rem .75rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: #fff;
+    color: var(--ink);
+    font: inherit;
+    font-size: .875rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+
+.sched-legend-btn:hover {
+    background: var(--surface);
+    border-color: var(--navy);
+}
+
+.sched-legend-btn[aria-pressed="true"] {
+    background: var(--navy);
+    border-color: var(--navy);
+    color: #fff;
+}
+
+.sched-legend-btn[aria-pressed="true"] .sched-legend-count {
+    color: #dbe7f6;
+}
+
+.sched-legend-btn:focus-visible {
+    outline: 2px solid var(--navy);
+    outline-offset: 2px;
+}
+
 .sched-swatch {
     width: .85rem;
     height: .85rem;
@@ -267,6 +331,11 @@
 .sched-swatch.is-conflict {
     background: #9e2632;
     border-color: #9e2632;
+}
+
+.sched-swatch.is-reservation {
+    background: #f1f5f9;
+    border: 2px dashed #64748b;
 }
 
 .sched-legend-count {
@@ -492,6 +561,54 @@
 }
 
 /* 新增排課表單 */
+.sched-period-helper {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .65rem .85rem;
+    margin-bottom: 1.15rem;
+    padding: .85rem 1rem;
+    border: 1px solid var(--line);
+    border-radius: .6rem;
+    background: var(--surface);
+}
+
+.sched-period-title {
+    color: var(--navy);
+    font-size: .9rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.sched-period-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem .65rem;
+    flex: 1 1 20rem;
+    min-width: 0;
+}
+
+.sched-period-pair {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    flex: 1 1 11rem;
+    min-width: 0;
+}
+
+.sched-period-pair label {
+    color: var(--muted);
+    font-size: .875rem;
+    font-weight: 600;
+    flex: none;
+}
+
+.sched-period-pair .sched-select {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
 .sched-form-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr));
@@ -750,6 +867,16 @@
     box-shadow: inset 0 0 0 1.5px #9e2632, 0 1px 4px #9e263233;
 }
 
+.fc-event.sched-ev-reservation {
+    background-color: #f1f5f9;
+    border: 1.5px dashed #64748b;
+    border-left-width: 4px;
+    border-left-style: solid;
+    border-left-color: #475569;
+    color: #334155;
+    box-shadow: none;
+}
+
 /* 課程清單（卡片式列排版：桌面與手機皆無水平裁切，狀態就地呈現） */
 .sched-list-caption {
     margin: 0 0 .9rem;
@@ -858,6 +985,9 @@
 }
 
 .sched-row-actions form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .45rem;
     margin: 0;
 }
 
@@ -889,12 +1019,13 @@
     }
 
     .sched-row-actions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         width: 100%;
     }
 
-    .sched-row-actions form,
-    .sched-row-actions .sched-btn {
-        flex: 1 1 6.5rem;
+    .sched-row-actions form {
+        display: contents;
     }
 
     .sched-row-actions .sched-btn {
