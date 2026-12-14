@@ -439,6 +439,12 @@
     color: var(--muted);
 }
 
+.sched-badge.is-priority {
+    background: #eef3fb;
+    border-color: #b7cae4;
+    color: var(--navy);
+}
+
 .sched-field[hidden],
 .sched-item-field[hidden] {
     display: none;
@@ -620,6 +626,63 @@
     align-content: start;
     gap: .35rem;
     min-width: 0;
+}
+
+.sched-field-wide {
+    grid-column: span 2;
+}
+
+.sched-conflict-preview {
+    margin: 1rem 0 0;
+}
+
+.sched-event-detail-extra {
+    flex-basis: 100%;
+    color: var(--muted);
+    font-size: .875rem;
+}
+
+.sched-reject-banner {
+    margin: 0 0 .85rem;
+    padding: .65rem .9rem;
+    border: 1px solid #e6bdc2;
+    border-left: 4px solid #9e2632;
+    border-radius: .45rem;
+    background: #fdf2f3;
+    color: #841f29;
+    font-size: .9rem;
+}
+
+.sched-row-period-helper {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem .55rem;
+    margin: 0 0 .85rem;
+    padding: .55rem .75rem;
+    border: 1px solid var(--line);
+    border-radius: .5rem;
+    background: var(--surface);
+}
+
+.sched-row-period-label,
+.sched-row-period-sep {
+    color: var(--muted);
+    font-size: .825rem;
+    font-weight: 600;
+}
+
+.sched-select-compact {
+    width: auto;
+    min-height: 36px;
+    padding: .3rem .55rem;
+    font-size: .85rem;
+}
+
+.sched-btn-compact {
+    min-height: 36px;
+    padding: .3rem .75rem;
+    font-size: .85rem;
 }
 
 .sched-field label {
@@ -1051,7 +1114,35 @@
         grid-template-columns: minmax(0, 1fr);
     }
 
+    .sched-field-wide {
+        grid-column: span 1;
+    }
+
     .sched-form-footer .sched-btn-primary {
         width: 100%;
+    }
+}
+
+@media print {
+    .site-header,
+    .sched-heading-actions,
+    .sched-toolbar,
+    .sched-legend-bar,
+    #create-schedule-section,
+    .sched-row-actions,
+    .sched-row-period-helper,
+    .sched-conflict-actions,
+    .sched-calendar-scroll-hint {
+        display: none !important;
+    }
+
+    .sched-card {
+        box-shadow: none;
+        break-inside: avoid;
+    }
+
+    #calendar {
+        min-width: 0;
+        padding: 0;
     }
 }

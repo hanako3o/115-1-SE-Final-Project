@@ -20,5 +20,8 @@ class ScheduleModel extends Model
         'start_time',
         'end_time',
         'status',
+        'preference_rank',
+        'notes',
+        'reject_reason',
     ];
 }
