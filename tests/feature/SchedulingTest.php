@@ -438,4 +438,190 @@ final class SchedulingTest extends CIUnitTestCase
         $reject->assertSessionHas('message', '已退件該筆排課！');
         $this->assertSame('rejected', $model->find($id)['status']);
     }
+
+    public function testAdminCannotApproveOrDragIntoConflictingApprovedSchedule(): void
+    {
+        $model = new ScheduleModel();
+        $approvedId = (int) $model->insert([
+            'teacher_id'      => (int) $this->teacherA->id,
+            'room_id'         => 1,
+            'course_name'     => '已核准主課',
+            'schedule_date'   => null,
+            'day_of_week'     => 2,
+            'start_time'      => '09:10:00',
+            'end_time'        => '12:00:00',
+            'status'          => 'approved',
+            'preference_rank' => 1,
+        ], true);
+
+        $pendingId = (int) $model->insert([
+            'teacher_id'      => (int) $this->teacherB->id,
+            'room_id'         => 1,
+            'course_name'     => '衝堂待審課',
+            'schedule_date'   => null,
+            'day_of_week'     => 2,
+            'start_time'      => '10:10:00',
+            'end_time'        => '12:00:00',
+            'status'          => 'pending',
+            'preference_rank' => 2,
+        ], true);
+
+        // 管理員嘗試一鍵核准與已核准課程衝堂的課，應被擋下
+        $blockedApprove = $this->actingAs($this->admin)->postForm('schedules/update/' . $pendingId, [
+            'teacher_id'      => $this->teacherB->id,
+            'course_name'     => '衝堂待審課',
+            'room_id'         => 1,
+            'schedule_type'   => 'weekly',
+            'day_of_week'     => 2,
+            'start_time'      => '10:10',
+            'end_time'        => '12:00',
+            'preference_rank' => 2,
+            'quick_status'    => 'approved',
+        ]);
+        $blockedApprove->assertRedirectTo(url_to('schedules'));
+        $this->assertStringContainsString('無法核准', (string) session('error'));
+        $this->assertSame('pending', $model->find($pendingId)['status']);
+
+        // 管理員直接新增會自動核准的衝堂課程，也應被擋下
+        $blockedCreate = $this->actingAs($this->admin)->postForm('schedules/create', [
+            'teacher_id'      => $this->teacherB->id,
+            'course_name'     => '管理員衝堂新課',
+            'room_id'         => 1,
+            'schedule_type'   => 'weekly',
+            'day_of_week'     => 2,
+            'start_time'      => '09:10',
+            'end_time'        => '11:00',
+            'preference_rank' => 1,
+        ]);
+        $blockedCreate->assertRedirectTo(url_to('schedules'));
+        $this->assertStringContainsString('無法核准', (string) session('error'));
+        $this->assertNull($model->where('course_name', '管理員衝堂新課')->first());
+
+        // 另一門已核准課程被拖曳到同一位老師同時段，也應回傳 422 擋下
+        $otherApprovedId = (int) $model->insert([
+            'teacher_id'      => (int) $this->teacherA->id,
+            'room_id'         => 2,
+            'course_name'     => '同一老師下午課',
+            'schedule_date'   => null,
+            'day_of_week'     => 2,
+            'start_time'      => '13:30:00',
+            'end_time'        => '15:20:00',
+            'status'          => 'approved',
+            'preference_rank' => 1,
+        ], true);
+
+        $blockedDrag = $this->actingAs($this->admin)
+            ->withHeaders([
+                'X-Requested-With' => 'XMLHttpRequest',
+                'X-CSRF-TOKEN'     => csrf_hash(),
+            ])
+            ->withBodyFormat('json')
+            ->post('schedules/drag-update', [
+                'id'            => $otherApprovedId,
+                'schedule_date' => null,
+                'day_of_week'   => 2,
+                'start_time'    => '10:10:00',
+                'end_time'      => '12:00:00',
+            ]);
+        $blockedDrag->assertStatus(422);
+        $dragJson = json_decode($blockedDrag->getJSON(), true);
+        $this->assertSame('error', $dragJson['status'] ?? null);
+        $this->assertStringContainsString('無法核准', (string) ($dragJson['message'] ?? ''));
+        $this->assertSame('13:30:00', $model->find($otherApprovedId)['start_time']);
+        $this->assertSame('approved', $model->find($approvedId)['status']);
+    }
+
+    public function testPreferenceRankNotesRejectReasonAndConflictWarning(): void
+    {
+        $model = new ScheduleModel();
+
+        // 無效志願順位應被擋下
+        $invalidRank = $this->actingAs($this->teacherA)->postForm('schedules/create', [
+            'course_name'     => '無效志願課',
+            'room_id'         => 1,
+            'schedule_type'   => 'weekly',
+            'day_of_week'     => 1,
+            'start_time'      => '09:10',
+            'end_time'        => '11:00',
+            'preference_rank' => 9,
+        ]);
+        $invalidRank->assertRedirectTo(url_to('schedules'));
+        $invalidRank->assertSessionHas('error', '志願順位需為第 1 至第 3 志願。');
+
+        // 教師 A 建立第 2 志願與備註
+        $this->actingAs($this->teacherA)->postForm('schedules/create', [
+            'course_name'     => '資料結構志願課',
+            'room_id'         => 1,
+            'schedule_type'   => 'weekly',
+            'day_of_week'     => 1,
+            'start_time'      => '09:10',
+            'end_time'        => '11:00',
+            'preference_rank' => 2,
+            'notes'           => '預計修課 60 人，需電腦教室',
+        ])->assertRedirectTo(url_to('schedules'));
+
+        $rowA = $model->where('course_name', '資料結構志願課')->first();
+        $this->assertNotNull($rowA);
+        $this->assertSame(2, (int) $rowA['preference_rank']);
+        $this->assertSame('預計修課 60 人，需電腦教室', $rowA['notes']);
+
+        // 教師 B 送出重疊時段，仍可建立待審核志願但應收到衝堂提醒 warning
+        $overlapCreate = $this->actingAs($this->teacherB)->postForm('schedules/create', [
+            'course_name'     => '演算法志願課',
+            'room_id'         => 1,
+            'schedule_type'   => 'weekly',
+            'day_of_week'     => 1,
+            'start_time'      => '10:10',
+            'end_time'        => '12:00',
+            'preference_rank' => 1,
+        ]);
+        $overlapCreate->assertRedirectTo(url_to('schedules'));
+        $overlapCreate->assertSessionHas('message', '排課資料已新增！');
+        $this->assertStringContainsString('資料結構志願課', (string) session('warning'));
+
+        $rowB = $model->where('course_name', '演算法志願課')->first();
+        $this->assertNotNull($rowB);
+
+        // 管理員退件並附帶退件原因
+        $this->actingAs($this->admin)->postForm('schedules/update/' . $rowB['id'], [
+            'teacher_id'      => $this->teacherB->id,
+            'course_name'     => '演算法志願課',
+            'room_id'         => 1,
+            'schedule_type'   => 'weekly',
+            'day_of_week'     => 1,
+            'start_time'      => '10:10',
+            'end_time'        => '12:00',
+            'preference_rank' => 1,
+            'quick_status'    => 'rejected',
+            'reject_reason'   => '此時段已優先保留給既有課程，請改選週三',
+        ])->assertRedirectTo(url_to('schedules'));
+
+        $rejectedB = $model->find($rowB['id']);
+        $this->assertSame('rejected', $rejectedB['status']);
+        $this->assertSame('此時段已優先保留給既有課程，請改選週三', $rejectedB['reject_reason']);
+
+        // 教師 B 進入頁面應看到退件原因、志願順位與匯出按鈕
+        $teacherPage = $this->actingAs($this->teacherB)->get('scheduling');
+        $teacherPage->assertOK();
+        $teacherPage->assertSee('退件原因：');
+        $teacherPage->assertSee('此時段已優先保留給既有課程，請改選週三');
+        $teacherPage->assertSee('第 1 志願');
+        $teacherPage->assertSee('匯出課表 CSV');
+        $teacherPage->assertSee('列印課表');
+
+        // 教師 B 修改時間重新送審後，退件原因應被清除且回到 pending
+        $this->actingAs($this->teacherB)->postForm('schedules/update/' . $rowB['id'], [
+            'course_name'     => '演算法志願課',
+            'room_id'         => 1,
+            'schedule_type'   => 'weekly',
+            'day_of_week'     => 3,
+            'start_time'      => '10:10',
+            'end_time'        => '12:00',
+            'preference_rank' => 1,
+        ])->assertRedirectTo(url_to('schedules'));
+
+        $resubmittedB = $model->find($rowB['id']);
+        $this->assertSame('pending', $resubmittedB['status']);
+        $this->assertNull($resubmittedB['reject_reason']);
+    }
 }

@@ -20,6 +20,12 @@ class SchedulesController extends BaseController
         7 => '週日',
     ];
 
+    public const PREFERENCE_LABELS = [
+        1 => '第 1 志願',
+        2 => '第 2 志願',
+        3 => '第 3 志願',
+    ];
+
     protected $scheduleModel;
 
     public function __construct()
@@ -47,6 +53,7 @@ class SchedulesController extends BaseController
             ->orderBy('day_of_week', 'ASC')
             ->orderBy('schedule_date', 'ASC')
             ->orderBy('start_time', 'ASC')
+            ->orderBy('preference_rank', 'ASC')
             ->findAll();
 
         // 老師只能調整自己的清單；管理員可看全部
@@ -102,8 +109,10 @@ class SchedulesController extends BaseController
             'conflicts'          => $conflicts,
             'users'              => $users,
             'isAdmin'            => $isAdmin,
+            'currentUserId'      => (int) auth()->id(),
             'roomOptions'        => $roomOptions,
             'weekdayLabels'      => self::WEEKDAY_LABELS,
+            'preferenceLabels'   => self::PREFERENCE_LABELS,
             'periodOptions'      => TimeSlot::PERIODS,
             'activeReservations' => $activeReservations,
         ]);
@@ -134,20 +143,38 @@ class SchedulesController extends BaseController
             'schedule_date',
             'start_time',
             'end_time',
+            'preference_rank',
+            'notes',
         ]);
         $data = $this->scheduleData($fields);
         if (is_string($data)) {
             return redirect()->route('schedules')->withInput()->with('error', $data);
         }
 
-        if (! $this->scheduleModel->insert($data + [
+        if ($isAdmin) {
+            $approvedConflict = $this->conflictingApprovedMessage($data, $teacherId);
+            if ($approvedConflict !== null) {
+                return redirect()->route('schedules')->withInput()->with('error', $approvedConflict);
+            }
+        }
+
+        $insertedId = $this->scheduleModel->insert($data + [
             'teacher_id' => $teacherId,
             'status'     => $isAdmin ? 'approved' : 'pending',
-        ], false)) {
+        ], true);
+        if (! $insertedId) {
             return redirect()->route('schedules')->withInput()->with('error', '排課儲存失敗。');
         }
 
-        return redirect()->route('schedules')->with('message', '排課資料已新增！');
+        $redirect = redirect()->route('schedules')->with('message', '排課資料已新增！');
+        if (! $isAdmin) {
+            $overlapHint = $this->conflictingActiveSummary($data, $teacherId, (int) $insertedId);
+            if ($overlapHint !== null) {
+                $redirect = $redirect->with('warning', "提醒：此筆排課目前與 {$overlapHint} 時段重疊，後續將由管理員協調，或您可先修改時段／教室。");
+            }
+        }
+
+        return $redirect;
     }
 
     public function update($id)
@@ -171,12 +198,22 @@ class SchedulesController extends BaseController
             'schedule_date',
             'start_time',
             'end_time',
+            'preference_rank',
+            'notes',
         ]);
+        if (($fields['preference_rank'] ?? null) === null || $fields['preference_rank'] === '') {
+            $fields['preference_rank'] = $schedule['preference_rank'] ?? 1;
+        }
+        if (! array_key_exists('notes', $this->request->getPost() ?? [])) {
+            $fields['notes'] = $schedule['notes'] ?? null;
+        }
         $updateData = $this->scheduleData($fields);
         if (is_string($updateData)) {
             return redirect()->route('schedules')->with('error', $updateData);
         }
 
+        $targetTeacherId = (int) $schedule['teacher_id'];
+        $targetStatus = (string) ($schedule['status'] ?? 'pending');
         $quickStatus = null;
         if ($isAdmin) {
             if ($this->request->getPost('teacher_id')) {
@@ -185,6 +222,7 @@ class SchedulesController extends BaseController
                     return redirect()->route('schedules')->with('error', '所選授課老師無效或不具備教師權限。');
                 }
                 $updateData['teacher_id'] = $requestedTeacherId;
+                $targetTeacherId = $requestedTeacherId;
             }
             $requestedQuick = $this->request->getPost('quick_status');
             $status = in_array($requestedQuick, ['approved', 'rejected'], true)
@@ -192,13 +230,36 @@ class SchedulesController extends BaseController
                 : $this->request->getPost('status');
             if (in_array($status, ['pending', 'approved', 'rejected'], true)) {
                 $updateData['status'] = $status;
+                $targetStatus = $status;
                 if (in_array($requestedQuick, ['approved', 'rejected'], true)) {
                     $quickStatus = $requestedQuick;
                 }
             }
+
+            if ($targetStatus === 'rejected') {
+                $rawReason = $this->request->getPost('reject_reason');
+                if ($rawReason !== null) {
+                    $trimmedReason = trim((string) $rawReason);
+                    if (mb_strlen($trimmedReason) > 255) {
+                        return redirect()->route('schedules')->with('error', '退件原因最多 255 個字元。');
+                    }
+                    $updateData['reject_reason'] = $trimmedReason !== '' ? $trimmedReason : null;
+                }
+            } else {
+                $updateData['reject_reason'] = null;
+            }
         } else {
-            // 一般老師修改排課內容後，狀態必須重回 pending 重新審核
+            // 一般老師修改排課內容後，狀態必須重回 pending 重新審核，並清除舊退件原因
             $updateData['status'] = 'pending';
+            $updateData['reject_reason'] = null;
+            $targetStatus = 'pending';
+        }
+
+        if ($targetStatus === 'approved') {
+            $approvedConflict = $this->conflictingApprovedMessage($updateData, $targetTeacherId, (int) $id);
+            if ($approvedConflict !== null) {
+                return redirect()->route('schedules')->with('error', $approvedConflict);
+            }
         }
 
         if (! $this->scheduleModel->update($id, $updateData)) {
@@ -213,7 +274,15 @@ class SchedulesController extends BaseController
             $message = $isAdmin ? '課程排課已更新！' : '課程排課已更新，並重新送出審核！';
         }
 
-        return redirect()->route('schedules')->with('message', $message);
+        $redirect = redirect()->route('schedules')->with('message', $message);
+        if (! $isAdmin) {
+            $overlapHint = $this->conflictingActiveSummary($updateData, $targetTeacherId, (int) $id);
+            if ($overlapHint !== null) {
+                $redirect = $redirect->with('warning', "提醒：更新後的排課目前與 {$overlapHint} 時段重疊，建議再確認教室或時段。");
+            }
+        }
+
+        return $redirect;
     }
 
     public function delete($id)
@@ -253,16 +322,24 @@ class SchedulesController extends BaseController
         }
 
         $data = $this->scheduleData([
-            'room_id'       => $schedule['room_id'],
-            'course_name'   => $schedule['course_name'],
-            'schedule_type' => $isWeekly ? 'weekly' : 'single',
-            'day_of_week'   => $dayOfWeek,
-            'schedule_date' => $isWeekly ? null : ($json['schedule_date'] ?? null),
-            'start_time'    => $json['start_time'] ?? null,
-            'end_time'      => $json['end_time'] ?? null,
+            'room_id'         => $schedule['room_id'],
+            'course_name'     => $schedule['course_name'],
+            'schedule_type'   => $isWeekly ? 'weekly' : 'single',
+            'day_of_week'     => $dayOfWeek,
+            'schedule_date'   => $isWeekly ? null : ($json['schedule_date'] ?? null),
+            'start_time'      => $json['start_time'] ?? null,
+            'end_time'        => $json['end_time'] ?? null,
+            'preference_rank' => $schedule['preference_rank'] ?? 1,
+            'notes'           => $schedule['notes'] ?? null,
         ]);
         if (is_string($data)) {
             return $this->response->setStatusCode(422)->setJSON(['status' => 'error', 'message' => $data, 'csrf_hash' => csrf_hash()]);
+        }
+        if (($schedule['status'] ?? '') === 'approved') {
+            $approvedConflict = $this->conflictingApprovedMessage($data, (int) $schedule['teacher_id'], $id);
+            if ($approvedConflict !== null) {
+                return $this->response->setStatusCode(422)->setJSON(['status' => 'error', 'message' => $approvedConflict, 'csrf_hash' => csrf_hash()]);
+            }
         }
         if (! $this->scheduleModel->update($id, $data)) {
             return $this->response->setStatusCode(500)->setJSON(['status' => 'error', 'message' => '排課儲存失敗。', 'csrf_hash' => csrf_hash()]);
@@ -438,11 +515,144 @@ class SchedulesController extends BaseController
         return null;
     }
 
+    private function timesOverlap(string $startA, string $endA, string $startB, string $endB): bool
+    {
+        $aStart = TimeSlot::normalize($startA);
+        $aEnd   = TimeSlot::normalize($endA);
+        $bStart = TimeSlot::normalize($startB);
+        $bEnd   = TimeSlot::normalize($endB);
+
+        return ($aStart === $bStart) || ($aStart < $bEnd && $aEnd > $bStart);
+    }
+
+    /**
+     * 檢查候選排課是否與其他已核准（approved）課程同教室或同老師衝堂。
+     */
+    private function conflictingApprovedMessage(array $candidate, int $teacherId, ?int $ignoreId = null): ?string
+    {
+        $db = \Config\Database::connect();
+        $roomOptions = $this->cleanRoomOptions($db);
+
+        $builder = $this->scheduleModel
+            ->select('schedules.*, users.username as teacher_name')
+            ->join('users', 'users.id = schedules.teacher_id', 'left')
+            ->where('schedules.status', 'approved');
+        if ($ignoreId !== null) {
+            $builder->where('schedules.id !=', $ignoreId);
+        }
+
+        foreach ($builder->findAll() as $other) {
+            if (! $this->schedulesShareDay($candidate, $other)) {
+                continue;
+            }
+            if (! $this->timesOverlap((string) $candidate['start_time'], (string) $candidate['end_time'], (string) $other['start_time'], (string) $other['end_time'])) {
+                continue;
+            }
+
+            $reasons = [];
+            if (! empty($candidate['room_id']) && (int) $candidate['room_id'] === (int) $other['room_id']) {
+                $roomLabel = $roomOptions[(int) $candidate['room_id']] ?? "教室 {$candidate['room_id']}";
+                $reasons[] = "{$roomLabel} 衝堂";
+            }
+            if ($teacherId > 0 && $teacherId === (int) $other['teacher_id']) {
+                $teacherLabel = $other['teacher_name'] ?? "老師 #{$teacherId}";
+                $reasons[] = "老師（{$teacherLabel}）衝堂";
+            }
+
+            if ($reasons !== []) {
+                $when = $this->conflictWhenLabel($candidate, $other);
+                $timeText = TimeSlot::short(TimeSlot::normalize((string) $other['start_time']))
+                    . '–'
+                    . TimeSlot::short(TimeSlot::normalize((string) $other['end_time']));
+
+                return sprintf(
+                    '無法核准：與已核准課程「%s」（%s %s）發生 %s，請先調整時段／教室或退件另一筆。',
+                    (string) $other['course_name'],
+                    $when,
+                    $timeText,
+                    implode('、', $reasons),
+                );
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * 教師送出待審核排課後，若與其他未退件課程重疊，回傳簡短提醒文字。
+     */
+    private function conflictingActiveSummary(array $candidate, int $teacherId, ?int $ignoreId = null): ?string
+    {
+        $db = \Config\Database::connect();
+        $roomOptions = $this->cleanRoomOptions($db);
+
+        $builder = $this->scheduleModel
+            ->select('schedules.*, users.username as teacher_name')
+            ->join('users', 'users.id = schedules.teacher_id', 'left')
+            ->where('schedules.status !=', 'rejected');
+        if ($ignoreId !== null) {
+            $builder->where('schedules.id !=', $ignoreId);
+        }
+
+        foreach ($builder->findAll() as $other) {
+            if (! $this->schedulesShareDay($candidate, $other)) {
+                continue;
+            }
+            if (! $this->timesOverlap((string) $candidate['start_time'], (string) $candidate['end_time'], (string) $other['start_time'], (string) $other['end_time'])) {
+                continue;
+            }
+
+            $reasons = [];
+            if (! empty($candidate['room_id']) && (int) $candidate['room_id'] === (int) $other['room_id']) {
+                $roomLabel = $roomOptions[(int) $candidate['room_id']] ?? "教室 {$candidate['room_id']}";
+                $reasons[] = "{$roomLabel} 衝堂";
+            }
+            if ($teacherId > 0 && $teacherId === (int) $other['teacher_id']) {
+                $reasons[] = '個人時間衝堂';
+            }
+
+            if ($reasons !== []) {
+                $timeText = TimeSlot::short(TimeSlot::normalize((string) $other['start_time']))
+                    . '–'
+                    . TimeSlot::short(TimeSlot::normalize((string) $other['end_time']));
+
+                return sprintf(
+                    '「%s」（%s，%s）',
+                    (string) $other['course_name'],
+                    $timeText,
+                    implode('、', $reasons),
+                );
+            }
+        }
+
+        return null;
+    }
+
     private function scheduleData(array $fields): array|string
     {
         $roomId = TimeSlot::positiveInt($fields['room_id'] ?? null);
         if ($roomId === 0 || ! (new RoomDirectory())->exists($roomId)) {
             return '請選擇現有教室。';
+        }
+
+        $rawRank = $fields['preference_rank'] ?? 1;
+        if ($rawRank === null || $rawRank === '') {
+            $preferenceRank = 1;
+        } else {
+            $preferenceRank = filter_var($rawRank, FILTER_VALIDATE_INT);
+            if ($preferenceRank === false || $preferenceRank < 1 || $preferenceRank > 3) {
+                return '志願順位需為第 1 至第 3 志願。';
+            }
+        }
+
+        $rawNotes = $fields['notes'] ?? null;
+        $notes = null;
+        if (is_string($rawNotes)) {
+            $trimmedNotes = trim($rawNotes);
+            if (mb_strlen($trimmedNotes) > 255) {
+                return '排課備註最多 255 個字元。';
+            }
+            $notes = $trimmedNotes !== '' ? $trimmedNotes : null;
         }
 
         $type = $fields['schedule_type'] ?? null;
@@ -484,12 +694,14 @@ class SchedulesController extends BaseController
             }
 
             return [
-                'room_id'       => $roomId,
-                'course_name'   => $name,
-                'schedule_date' => null,
-                'day_of_week'   => $dayOfWeek,
-                'start_time'    => $normalizedStart,
-                'end_time'      => $normalizedEnd,
+                'room_id'         => $roomId,
+                'course_name'     => $name,
+                'schedule_date'   => null,
+                'day_of_week'     => $dayOfWeek,
+                'start_time'      => $normalizedStart,
+                'end_time'        => $normalizedEnd,
+                'preference_rank' => $preferenceRank,
+                'notes'           => $notes,
             ];
         }
 
@@ -501,12 +713,14 @@ class SchedulesController extends BaseController
         }
 
         return [
-            'room_id'       => $roomId,
-            'course_name'   => $name,
-            'schedule_date' => $rawDate,
-            'day_of_week'   => (int) date('N', strtotime($rawDate)),
-            'start_time'    => $normalizedStart,
-            'end_time'      => $normalizedEnd,
+            'room_id'         => $roomId,
+            'course_name'     => $name,
+            'schedule_date'   => $rawDate,
+            'day_of_week'     => (int) date('N', strtotime($rawDate)),
+            'start_time'      => $normalizedStart,
+            'end_time'        => $normalizedEnd,
+            'preference_rank' => $preferenceRank,
+            'notes'           => $notes,
         ];
     }
 }
