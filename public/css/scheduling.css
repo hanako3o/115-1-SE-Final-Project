@@ -445,6 +445,12 @@
     color: var(--navy);
 }
 
+.sched-badge.is-locked {
+    background: #eef2f6;
+    border-color: #bcc8d6;
+    color: #3f5368;
+}
+
 .sched-field[hidden],
 .sched-item-field[hidden] {
     display: none;
@@ -966,6 +972,26 @@
 .sched-list-item.is-pending {
     background: #fffdf6;
     border-left: 4px solid #b57c0f;
+}
+
+.sched-list-item.is-locked {
+    background: #f8fafc;
+    border-left: 4px solid #237253;
+}
+
+.sched-list-item.is-locked .sched-input:disabled,
+.sched-list-item.is-locked .sched-select:disabled {
+    background: #f1f5f9;
+    border-color: #d5dfea;
+    color: #3f5368;
+    cursor: not-allowed;
+    opacity: 1;
+}
+
+.sched-locked-hint {
+    color: #18523b;
+    font-size: .875rem;
+    font-weight: 600;
 }
 
 .sched-list-item.is-conflict {

@@ -190,6 +190,10 @@ class SchedulesController extends BaseController
             return redirect()->route('schedules')->with('error', '無權限修改此課程！');
         }
 
+        if (! $isAdmin && ($schedule['status'] ?? '') === 'approved') {
+            return redirect()->route('schedules')->with('error', '此排課已通過管理員審核，無法自行修改；如需異動請聯繫管理員。');
+        }
+
         $fields = $this->request->getPost([
             'room_id',
             'course_name',
@@ -292,8 +296,13 @@ class SchedulesController extends BaseController
         }
 
         $schedule = $this->scheduleModel->find($id);
-        if (! $schedule || ($schedule['teacher_id'] != auth()->id() && ! auth()->user()->inGroup('admin'))) {
+        $isAdmin = auth()->user()->inGroup('admin');
+        if (! $schedule || ($schedule['teacher_id'] != auth()->id() && ! $isAdmin)) {
             return redirect()->route('schedules')->with('error', '無權限刪除此課程！');
+        }
+
+        if (! $isAdmin && ($schedule['status'] ?? '') === 'approved') {
+            return redirect()->route('schedules')->with('error', '此排課已通過管理員審核，無法自行刪除；如需異動請聯繫管理員。');
         }
 
         $this->scheduleModel->delete($id);
