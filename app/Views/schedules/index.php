@@ -8,6 +8,12 @@ $weekdayLabels = $weekdayLabels ?? [
     6 => '週六',
     7 => '週日',
 ];
+$preferenceLabels = $preferenceLabels ?? [
+    1 => '第 1 志願',
+    2 => '第 2 志願',
+    3 => '第 3 志願',
+];
+$currentUserId = $currentUserId ?? (int) auth()->id();
 $periodOptions = $periodOptions ?? \App\Libraries\Reservations\TimeSlot::PERIODS;
 $activeReservations = $activeReservations ?? [];
 
@@ -95,40 +101,54 @@ foreach ($allSchedules as $item) {
         ? "每{$weekdayText}"
         : ($weekdayText !== '' ? "{$item['schedule_date']}（{$weekdayText}）" : (string) $item['schedule_date']);
 
+    $itemRank = (int) ($item['preference_rank'] ?? 1);
+    if (! isset($preferenceLabels[$itemRank])) {
+        $itemRank = 1;
+    }
+    $itemNotes = trim((string) ($item['notes'] ?? ''));
+    $itemRejectReason = trim((string) ($item['reject_reason'] ?? ''));
+
     $calendarEvents[] = [
-        'id'           => $itemId,
-        'courseName'   => (string) $item['course_name'],
-        'teacherId'    => (int) ($item['teacher_id'] ?? 0),
-        'teacherName'  => (string) ($item['teacher_name'] ?? '未指派'),
-        'roomId'       => (int) ($item['room_id'] ?? 0),
-        'roomLabel'    => (string) ($roomOptions[$item['room_id']] ?? '未指定教室'),
-        'isWeekly'     => $isWeekly,
-        'dayOfWeek'    => $dayOfWeek,
-        'fcDayOfWeek'  => $dayOfWeek % 7,
-        'date'         => $isWeekly ? null : (string) $item['schedule_date'],
-        'whenLabel'    => $whenLabel,
-        'startTime'    => (string) $item['start_time'],
-        'endTime'      => (string) $item['end_time'],
-        'startShort'   => substr((string) $item['start_time'], 0, 5),
-        'endShort'     => substr((string) $item['end_time'], 0, 5),
-        'status'       => $st,
-        'statusLabel'  => $statusMeta[$st]['label'],
-        'semester'     => $sem['key'],
-        'hasConflict'  => $reasons !== [],
-        'conflictText' => implode('、', $reasons),
+        'id'              => $itemId,
+        'courseName'      => (string) $item['course_name'],
+        'teacherId'       => (int) ($item['teacher_id'] ?? 0),
+        'teacherName'     => (string) ($item['teacher_name'] ?? '未指派'),
+        'roomId'          => (int) ($item['room_id'] ?? 0),
+        'roomLabel'       => (string) ($roomOptions[$item['room_id']] ?? '未指定教室'),
+        'isWeekly'        => $isWeekly,
+        'dayOfWeek'       => $dayOfWeek,
+        'fcDayOfWeek'     => $dayOfWeek % 7,
+        'date'            => $isWeekly ? null : (string) $item['schedule_date'],
+        'whenLabel'       => $whenLabel,
+        'startTime'       => (string) $item['start_time'],
+        'endTime'         => (string) $item['end_time'],
+        'startShort'      => substr((string) $item['start_time'], 0, 5),
+        'endShort'        => substr((string) $item['end_time'], 0, 5),
+        'rangeText'       => \App\Libraries\Reservations\TimeSlot::rangeText((string) $item['start_time'], (string) $item['end_time']),
+        'status'          => $st,
+        'statusLabel'     => $statusMeta[$st]['label'],
+        'preferenceRank'  => $itemRank,
+        'preferenceLabel' => $preferenceLabels[$itemRank],
+        'notes'           => $itemNotes,
+        'rejectReason'    => $itemRejectReason,
+        'semester'        => $sem['key'],
+        'hasConflict'     => $reasons !== [],
+        'conflictText'    => implode('、', $reasons),
     ];
 }
 krsort($semesters);
 
 $schedulingConfig = [
-    'csrfName'      => csrf_token(),
-    'csrfHash'      => csrf_hash(),
-    'isAdmin'       => (bool) $isAdmin,
-    'dragUpdateUrl' => site_url('schedules/drag-update'),
-    'weekdayLabels' => $weekdayLabels,
-    'periods'       => $periodOptions,
-    'events'        => $calendarEvents,
-    'reservations'  => $activeReservations,
+    'csrfName'         => csrf_token(),
+    'csrfHash'         => csrf_hash(),
+    'isAdmin'          => (bool) $isAdmin,
+    'currentUserId'    => (int) $currentUserId,
+    'dragUpdateUrl'    => site_url('schedules/drag-update'),
+    'weekdayLabels'    => $weekdayLabels,
+    'preferenceLabels' => $preferenceLabels,
+    'periods'          => $periodOptions,
+    'events'           => $calendarEvents,
+    'reservations'     => $activeReservations,
 ];
 
 // 送出的欄位可能被改成陣列（如 room_id[]=1），回填時只接受純量，否則用預設值，避免 Array to string conversion
@@ -141,9 +161,14 @@ $oldScheduleType = $oldText('schedule_type', 'weekly');
 if (! in_array($oldScheduleType, ['weekly', 'single'], true)) {
     $oldScheduleType = 'weekly';
 }
-$oldDayOfWeek = $oldText('day_of_week', '1');
-$oldTeacherId = $oldText('teacher_id', '');
-$oldRoomId    = $oldText('room_id', '');
+$oldDayOfWeek      = $oldText('day_of_week', '1');
+$oldTeacherId      = $oldText('teacher_id', '');
+$oldRoomId         = $oldText('room_id', '');
+$oldPreferenceRank = $oldText('preference_rank', '1');
+if (! in_array($oldPreferenceRank, ['1', '2', '3'], true)) {
+    $oldPreferenceRank = '1';
+}
+$oldNotes = $oldText('notes', '');
 ?>
 <?= $this->extend('spaces/layout') ?>
 <?= $this->section('title') ?>志願排課<?= $this->endSection() ?>
@@ -175,6 +200,8 @@ $oldRoomId    = $oldText('room_id', '');
                 <?= $isAdmin ? '新增課程排課' : '登記志願排課' ?>
             </a>
             <a class="sched-btn sched-btn-secondary" href="#schedule-list-section">課程清單</a>
+            <button type="button" id="export-csv-btn" class="sched-btn sched-btn-secondary">匯出課表 CSV</button>
+            <button type="button" id="print-schedule-btn" class="sched-btn sched-btn-secondary">列印課表</button>
         </div>
     </div>
 
@@ -273,6 +300,11 @@ $oldRoomId    = $oldText('room_id', '');
             <span><?= esc(session()->getFlashdata('message')) ?></span>
         </div>
     <?php endif ?>
+    <?php if (session()->getFlashdata('warning')): ?>
+        <div class="sched-alert is-warning" role="alert">
+            <span><?= esc(session()->getFlashdata('warning')) ?></span>
+        </div>
+    <?php endif ?>
     <?php if (session()->getFlashdata('error')): ?>
         <div class="sched-alert is-error" role="alert">
             <span><?= esc(session()->getFlashdata('error')) ?></span>
@@ -299,10 +331,16 @@ $oldRoomId    = $oldText('room_id', '');
                                             <span class="sched-badge is-conflict"><?= esc($c['reason']) ?></span>
                                             <span class="sched-conflict-date">時段：<?= esc($c['when'] ?? ($c['course_a']['schedule_date'] ?? '')) ?></span>
                                         </div>
+                                        <?php
+                                        $rankA = $preferenceLabels[(int) ($c['course_a']['preference_rank'] ?? 1)] ?? '第 1 志願';
+                                        $rankB = $preferenceLabels[(int) ($c['course_b']['preference_rank'] ?? 1)] ?? '第 1 志願';
+                                        $stA = $statusMeta[$c['course_a']['status'] ?? 'pending']['label'] ?? '待審核';
+                                        $stB = $statusMeta[$c['course_b']['status'] ?? 'pending']['label'] ?? '待審核';
+                                        ?>
                                         <p class="sched-conflict-courses">
-                                            課程 A：<strong><?= esc($c['course_a']['course_name']) ?></strong>（<?= esc($c['course_a']['teacher_name'] ?? '未指派') ?>，<?= esc(substr((string) $c['course_a']['start_time'], 0, 5)) ?>–<?= esc(substr((string) $c['course_a']['end_time'], 0, 5)) ?>）
+                                            課程 A：<strong><?= esc($c['course_a']['course_name']) ?></strong>（<?= esc($c['course_a']['teacher_name'] ?? '未指派') ?>，<?= esc($rankA) ?>，<?= esc($stA) ?>，<?= esc(substr((string) $c['course_a']['start_time'], 0, 5)) ?>–<?= esc(substr((string) $c['course_a']['end_time'], 0, 5)) ?>）
                                             與
-                                            課程 B：<strong><?= esc($c['course_b']['course_name']) ?></strong>（<?= esc($c['course_b']['teacher_name'] ?? '未指派') ?>，<?= esc(substr((string) $c['course_b']['start_time'], 0, 5)) ?>–<?= esc(substr((string) $c['course_b']['end_time'], 0, 5)) ?>）時間重疊。
+                                            課程 B：<strong><?= esc($c['course_b']['course_name']) ?></strong>（<?= esc($c['course_b']['teacher_name'] ?? '未指派') ?>，<?= esc($rankB) ?>，<?= esc($stB) ?>，<?= esc(substr((string) $c['course_b']['start_time'], 0, 5)) ?>–<?= esc(substr((string) $c['course_b']['end_time'], 0, 5)) ?>）時間重疊。
                                         </p>
                                     </div>
                                     <div class="sched-conflict-actions">
@@ -335,9 +373,11 @@ $oldRoomId    = $oldText('room_id', '');
                 <div id="calendar-event-detail" class="sched-event-detail" hidden>
                     <div class="sched-event-detail-info">
                         <strong id="event-detail-title"></strong>
+                        <span id="event-detail-priority" class="sched-badge is-priority" hidden></span>
                         <span id="event-detail-badge" class="sched-badge"></span>
                         <span id="event-detail-meta"></span>
                         <span id="event-detail-conflict" class="sched-badge is-conflict" hidden></span>
+                        <span id="event-detail-extra" class="sched-event-detail-extra" hidden></span>
                     </div>
                     <div class="sched-event-detail-actions">
                         <button type="button" id="event-detail-jump" class="sched-btn sched-btn-secondary" hidden>前往編輯此筆</button>
@@ -414,7 +454,15 @@ $oldRoomId    = $oldText('room_id', '');
                             <select id="new-room" name="room_id" class="sched-select" required>
                                 <option value="">請選擇教室</option>
                                 <?php foreach ($roomOptions as $roomId => $label): ?>
-                                    <option value="<?= (int) $roomId ?>" <?= $oldRoomId === (string) $roomId ? 'selected' : '' ?>><?= esc($label) ?></option>
+                                    <option value="<?= (int) $roomId ?>" data-base-label="<?= esc($label, 'attr') ?>" <?= $oldRoomId === (string) $roomId ? 'selected' : '' ?>><?= esc($label) ?></option>
+                                <?php endforeach ?>
+                            </select>
+                        </div>
+                        <div class="sched-field">
+                            <label for="new-preference-rank">志願順位</label>
+                            <select id="new-preference-rank" name="preference_rank" class="sched-select" required>
+                                <?php foreach ($preferenceLabels as $rankVal => $rankLabel): ?>
+                                    <option value="<?= (int) $rankVal ?>" <?= $oldPreferenceRank === (string) $rankVal ? 'selected' : '' ?>><?= esc($rankLabel) ?></option>
                                 <?php endforeach ?>
                             </select>
                         </div>
@@ -446,7 +494,12 @@ $oldRoomId    = $oldText('room_id', '');
                             <input id="new-end-time" type="time" name="end_time" class="sched-input" value="<?= esc($oldText('end_time', ''), 'attr') ?>" min="08:00" max="22:20" aria-describedby="create-time-error" required>
                             <p id="create-time-error" class="sched-field-error" role="alert" hidden></p>
                         </div>
+                        <div class="sched-field sched-field-wide">
+                            <label for="new-notes">排課備註（選填）</label>
+                            <input id="new-notes" type="text" name="notes" class="sched-input" value="<?= esc($oldNotes, 'attr') ?>" placeholder="例如：預計修課 60 人、需電腦教室或麥克風" maxlength="255">
+                        </div>
                     </div>
+                    <div id="create-conflict-preview" class="sched-alert is-warning sched-conflict-preview" role="alert" hidden></div>
                     <div class="sched-form-footer">
                         <p class="sched-form-hint">
                             <?= $isAdmin
@@ -490,11 +543,17 @@ $oldRoomId    = $oldText('room_id', '');
                             $rowDay = $resolveDay($row);
                             $rowWeekday = $weekdayLabels[$rowDay] ?? '';
                             $rowSem = $rowIsWeekly ? ['key' => 'weekly', 'label' => '每週固定'] : $toSemester((string) $row['schedule_date']);
+                            $rowRank = (int) ($row['preference_rank'] ?? 1);
+                            if (! isset($preferenceLabels[$rowRank])) {
+                                $rowRank = 1;
+                            }
+                            $rowNotes = trim((string) ($row['notes'] ?? ''));
+                            $rowRejectReason = trim((string) ($row['reject_reason'] ?? ''));
                             $rowConflicts = $conflictReasonsById[$rowId] ?? [];
                             $hasConflict = $rowConflicts !== [];
                             $rowClass = $hasConflict ? 'is-conflict' : ($rowStatus === 'pending' ? 'is-pending' : '');
                             $rowSearchText = mb_strtolower(
-                                trim((string) $row['course_name'] . ' ' . ($row['teacher_name'] ?? '') . ' ' . ($roomOptions[$row['room_id']] ?? ''))
+                                trim((string) $row['course_name'] . ' ' . ($row['teacher_name'] ?? '') . ' ' . ($roomOptions[$row['room_id']] ?? '') . ' ' . $rowNotes)
                             );
                             ?>
                             <li id="schedule-row-<?= $rowId ?>"
@@ -511,6 +570,7 @@ $oldRoomId    = $oldText('room_id', '');
                                 <div class="sched-item-top">
                                     <div class="sched-item-status">
                                         <span class="sched-item-title"><?= esc($row['course_name']) ?></span>
+                                        <span class="sched-badge is-priority"><?= esc($preferenceLabels[$rowRank]) ?></span>
                                         <?php if ($rowIsWeekly): ?>
                                             <span class="sched-badge is-weekly">每<?= esc($rowWeekday) ?></span>
                                         <?php else: ?>
@@ -541,6 +601,28 @@ $oldRoomId    = $oldText('room_id', '');
                                         </form>
                                     </div>
                                 </div>
+                                <?php if ($rowStatus === 'rejected' && $rowRejectReason !== ''): ?>
+                                    <div class="sched-reject-banner" role="note">
+                                        <strong>退件原因：</strong><?= esc($rowRejectReason) ?>
+                                    </div>
+                                <?php endif ?>
+                                <div class="sched-row-period-helper" data-row-period-scope>
+                                    <span class="sched-row-period-label">節次快選：</span>
+                                    <select class="sched-select sched-select-compact" data-row-period-from aria-label="快速套用開始節次">
+                                        <option value="">開始節次</option>
+                                        <?php foreach ($periodOptions as $pCode => [$pStart, $pEnd]): ?>
+                                            <option value="<?= esc($pCode, 'attr') ?>"><?= esc($pCode) ?>（<?= esc($pStart) ?>）</option>
+                                        <?php endforeach ?>
+                                    </select>
+                                    <span class="sched-row-period-sep">至</span>
+                                    <select class="sched-select sched-select-compact" data-row-period-to aria-label="快速套用結束節次">
+                                        <option value="">結束節次</option>
+                                        <?php foreach ($periodOptions as $pCode => [$pStart, $pEnd]): ?>
+                                            <option value="<?= esc($pCode, 'attr') ?>"><?= esc($pCode) ?>（<?= esc($pEnd) ?>）</option>
+                                        <?php endforeach ?>
+                                    </select>
+                                    <button type="button" class="sched-btn sched-btn-secondary sched-btn-compact" data-row-period-apply>套用</button>
+                                </div>
                                 <div class="sched-item-fields">
                                     <?php if ($isAdmin): ?>
                                         <div class="sched-item-field">
@@ -566,6 +648,14 @@ $oldRoomId    = $oldText('room_id', '');
                                             <?php endif ?>
                                             <?php foreach ($roomOptions as $roomId => $label): ?>
                                                 <option value="<?= (int) $roomId ?>" <?= (int) $row['room_id'] === $roomId ? 'selected' : '' ?>><?= esc($label) ?></option>
+                                            <?php endforeach ?>
+                                        </select>
+                                    </div>
+                                    <div class="sched-item-field">
+                                        <label for="row-rank-<?= $rowId ?>">志願順位</label>
+                                        <select id="row-rank-<?= $rowId ?>" name="preference_rank" form="<?= $editForm ?>" class="sched-select">
+                                            <?php foreach ($preferenceLabels as $rankVal => $rankLabel): ?>
+                                                <option value="<?= (int) $rankVal ?>" <?= $rowRank === (int) $rankVal ? 'selected' : '' ?>><?= esc($rankLabel) ?></option>
                                             <?php endforeach ?>
                                         </select>
                                     </div>
@@ -604,6 +694,16 @@ $oldRoomId    = $oldText('room_id', '');
                                                 <option value="approved" <?= $rowStatus === 'approved' ? 'selected' : '' ?>>已核准</option>
                                                 <option value="rejected" <?= $rowStatus === 'rejected' ? 'selected' : '' ?>>已退件</option>
                                             </select>
+                                        </div>
+                                    <?php endif ?>
+                                    <div class="sched-item-field sched-field-wide">
+                                        <label for="row-notes-<?= $rowId ?>">排課備註</label>
+                                        <input id="row-notes-<?= $rowId ?>" type="text" name="notes" form="<?= $editForm ?>" value="<?= esc($rowNotes, 'attr') ?>" class="sched-input" placeholder="修課人數、設備需求等" maxlength="255">
+                                    </div>
+                                    <?php if ($isAdmin): ?>
+                                        <div class="sched-item-field sched-field-wide">
+                                            <label for="row-reject-reason-<?= $rowId ?>">退件原因（退件時可填）</label>
+                                            <input id="row-reject-reason-<?= $rowId ?>" type="text" name="reject_reason" form="<?= $editForm ?>" value="<?= esc($rowRejectReason, 'attr') ?>" class="sched-input" placeholder="若退件可說明原因，例如：與既有課程衝堂或教室人數不足" maxlength="255">
                                         </div>
                                     <?php endif ?>
                                 </div>

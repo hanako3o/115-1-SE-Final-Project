@@ -461,108 +461,47 @@ final class SchedulingTest extends CIUnitTestCase
             ->get('scheduling')->assertOK();
     }
 
-    public function testRoomConflictBetweenSchedulesIsBlocked(): void
+    public function testScheduleOverlappingAReservationCanStillBeRejected(): void
     {
+        // 舊資料：先有人借了教室，之後才出現同時段的待審課（例如直接匯入）
+        (new ReservationService())->create((int) $this->member->id, [
+            'room_id'      => 1,
+            'date'         => $this->date,
+            'start_period' => 'f',
+            'end_period'   => 'g',
+            'purpose'      => '社團會議',
+            'items'        => [],
+        ], '127.0.0.1');
         $model = new ScheduleModel();
-        $this->actingAs($this->teacherA)->postForm('schedules/create', [
-            'course_name'   => '先排的課',
+        $id = (int) $model->insert([
+            'teacher_id'    => (int) $this->teacherB->id,
             'room_id'       => 1,
-            'schedule_type' => 'single',
-            'schedule_date' => $this->date,
-            'start_time'    => '09:00',
-            'end_time'      => '11:00',
-        ])->assertRedirectTo(url_to('schedules'));
-        $first = $model->where('course_name', '先排的課')->first();
-        $this->assertNotNull($first);
-
-        // 別的老師排同教室、時段重疊的單次課 → 擋下
-        $blocked = $this->actingAs($this->teacherB)->postForm('schedules/create', [
-            'course_name'   => '撞堂單次課',
-            'room_id'       => 1,
-            'schedule_type' => 'single',
-            'schedule_date' => $this->date,
-            'start_time'    => '10:00',
-            'end_time'      => '12:00',
-        ]);
-        $blocked->assertRedirectTo(url_to('schedules'));
-        $this->assertStringContainsString('已排有課程「先排的課」', (string) session('error'));
-        $this->assertNull($model->where('course_name', '撞堂單次課')->first());
-
-        // 同星期的每週固定課也算撞堂
-        $this->actingAs($this->teacherB)->postForm('schedules/create', [
-            'course_name'   => '撞堂每週課',
-            'room_id'       => 1,
-            'schedule_type' => 'weekly',
-            'day_of_week'   => (int) date('N', strtotime($this->date)),
-            'start_time'    => '08:00',
-            'end_time'      => '09:30',
-        ]);
-        $this->assertNull($model->where('course_name', '撞堂每週課')->first());
-
-        // 頭尾相接、或換一間教室都可以
-        foreach ([['相接的課', 1, '11:00', '12:00'], ['別間教室的課', 2, '09:00', '11:00']] as [$name, $room, $start, $end]) {
-            $this->actingAs($this->teacherB)->postForm('schedules/create', [
-                'course_name'   => $name,
-                'room_id'       => $room,
-                'schedule_type' => 'single',
-                'schedule_date' => $this->date,
-                'start_time'    => $start,
-                'end_time'      => $end,
-            ]);
-            $this->assertNotNull($model->where('course_name', $name)->first(), $name);
-        }
-
-        // 修改自己的課不會跟自己撞
-        $this->actingAs($this->teacherA)->postForm('schedules/update/' . $first['id'], [
-            'course_name'   => '先排的課（改名）',
-            'room_id'       => 1,
-            'schedule_type' => 'single',
-            'schedule_date' => $this->date,
-            'start_time'    => '09:00',
-            'end_time'      => '10:30',
-        ])->assertRedirectTo(url_to('schedules'));
-        $this->assertSame('先排的課（改名）', $model->find($first['id'])['course_name']);
-
-        // 拖曳到別人的時段也要擋
-        $other = $model->where('course_name', '相接的課')->first();
-        $drag = $this->actingAs($this->admin)
-            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest', 'X-CSRF-TOKEN' => csrf_hash()])
-            ->withBodyFormat('json')
-            ->post('schedules/drag-update', [
-                'id'            => $other['id'],
-                'schedule_date' => $this->date,
-                'start_time'    => '10:00:00',
-                'end_time'      => '11:00:00',
-            ]);
-        $drag->assertStatus(422);
-        $this->assertSame('11:00:00', $model->find($other['id'])['start_time']);
-    }
-
-    public function testConflictingPendingScheduleCanStillBeRejected(): void
-    {
-        $model = new ScheduleModel();
-        $row = [
-            'room_id'       => 1,
+            'course_name'   => '撞到借用的課',
             'schedule_date' => $this->date,
             'day_of_week'   => (int) date('N', strtotime($this->date)),
-            'start_time'    => '09:00:00',
-            'end_time'      => '11:00:00',
+            'start_time'    => '14:30:00',
+            'end_time'      => '16:20:00',
             'status'        => 'pending',
-        ];
-        $model->insert($row + ['teacher_id' => (int) $this->teacherA->id, 'course_name' => '舊資料 A'], false);
-        $idB = (int) $model->insert($row + ['teacher_id' => (int) $this->teacherB->id, 'course_name' => '舊資料 B'], true);
-
-        $this->actingAs($this->admin)->postForm('schedules/update/' . $idB, [
+        ], true);
+        $form = [
             'teacher_id'    => $this->teacherB->id,
-            'course_name'   => '舊資料 B',
+            'course_name'   => '撞到借用的課',
             'room_id'       => 1,
             'schedule_type' => 'single',
             'schedule_date' => $this->date,
-            'start_time'    => '09:00',
-            'end_time'      => '11:00',
-            'quick_status'  => 'rejected',
-        ])->assertSessionHas('message', '已退件該筆排課！');
-        $this->assertSame('rejected', $model->find($idB)['status']);
+            'start_time'    => '14:30',
+            'end_time'      => '16:20',
+        ];
+
+        // 核准會被借用擋下
+        $this->actingAs($this->admin)->postForm('schedules/update/' . $id, $form + ['quick_status' => 'approved']);
+        $this->assertStringContainsString('已有借用紀錄', (string) session('error'));
+        $this->assertSame('pending', $model->find($id)['status']);
+
+        // 退件不檢查借用，可以退掉
+        $this->actingAs($this->admin)->postForm('schedules/update/' . $id, $form + ['quick_status' => 'rejected'])
+            ->assertSessionHas('message', '已退件該筆排課！');
+        $this->assertSame('rejected', $model->find($id)['status']);
     }
 
     public function testPastSingleDateIsBlockedButExistingPastScheduleCanBeEdited(): void
@@ -601,5 +540,191 @@ final class SchedulingTest extends CIUnitTestCase
             'end_time'      => '11:00',
         ])->assertSessionHas('message');
         $this->assertSame('上週的課（補記）', $model->find($id)['course_name']);
+    }
+
+    public function testAdminCannotApproveOrDragIntoConflictingApprovedSchedule(): void
+    {
+        $model = new ScheduleModel();
+        $approvedId = (int) $model->insert([
+            'teacher_id'      => (int) $this->teacherA->id,
+            'room_id'         => 1,
+            'course_name'     => '已核准主課',
+            'schedule_date'   => null,
+            'day_of_week'     => 2,
+            'start_time'      => '09:10:00',
+            'end_time'        => '12:00:00',
+            'status'          => 'approved',
+            'preference_rank' => 1,
+        ], true);
+
+        $pendingId = (int) $model->insert([
+            'teacher_id'      => (int) $this->teacherB->id,
+            'room_id'         => 1,
+            'course_name'     => '衝堂待審課',
+            'schedule_date'   => null,
+            'day_of_week'     => 2,
+            'start_time'      => '10:10:00',
+            'end_time'        => '12:00:00',
+            'status'          => 'pending',
+            'preference_rank' => 2,
+        ], true);
+
+        // 管理員嘗試一鍵核准與已核准課程衝堂的課，應被擋下
+        $blockedApprove = $this->actingAs($this->admin)->postForm('schedules/update/' . $pendingId, [
+            'teacher_id'      => $this->teacherB->id,
+            'course_name'     => '衝堂待審課',
+            'room_id'         => 1,
+            'schedule_type'   => 'weekly',
+            'day_of_week'     => 2,
+            'start_time'      => '10:10',
+            'end_time'        => '12:00',
+            'preference_rank' => 2,
+            'quick_status'    => 'approved',
+        ]);
+        $blockedApprove->assertRedirectTo(url_to('schedules'));
+        $this->assertStringContainsString('無法核准', (string) session('error'));
+        $this->assertSame('pending', $model->find($pendingId)['status']);
+
+        // 管理員直接新增會自動核准的衝堂課程，也應被擋下
+        $blockedCreate = $this->actingAs($this->admin)->postForm('schedules/create', [
+            'teacher_id'      => $this->teacherB->id,
+            'course_name'     => '管理員衝堂新課',
+            'room_id'         => 1,
+            'schedule_type'   => 'weekly',
+            'day_of_week'     => 2,
+            'start_time'      => '09:10',
+            'end_time'        => '11:00',
+            'preference_rank' => 1,
+        ]);
+        $blockedCreate->assertRedirectTo(url_to('schedules'));
+        $this->assertStringContainsString('無法核准', (string) session('error'));
+        $this->assertNull($model->where('course_name', '管理員衝堂新課')->first());
+
+        // 另一門已核准課程被拖曳到同一位老師同時段，也應回傳 422 擋下
+        $otherApprovedId = (int) $model->insert([
+            'teacher_id'      => (int) $this->teacherA->id,
+            'room_id'         => 2,
+            'course_name'     => '同一老師下午課',
+            'schedule_date'   => null,
+            'day_of_week'     => 2,
+            'start_time'      => '13:30:00',
+            'end_time'        => '15:20:00',
+            'status'          => 'approved',
+            'preference_rank' => 1,
+        ], true);
+
+        $blockedDrag = $this->actingAs($this->admin)
+            ->withHeaders([
+                'X-Requested-With' => 'XMLHttpRequest',
+                'X-CSRF-TOKEN'     => csrf_hash(),
+            ])
+            ->withBodyFormat('json')
+            ->post('schedules/drag-update', [
+                'id'            => $otherApprovedId,
+                'schedule_date' => null,
+                'day_of_week'   => 2,
+                'start_time'    => '10:10:00',
+                'end_time'      => '12:00:00',
+            ]);
+        $blockedDrag->assertStatus(422);
+        $dragJson = json_decode($blockedDrag->getJSON(), true);
+        $this->assertSame('error', $dragJson['status'] ?? null);
+        $this->assertStringContainsString('無法核准', (string) ($dragJson['message'] ?? ''));
+        $this->assertSame('13:30:00', $model->find($otherApprovedId)['start_time']);
+        $this->assertSame('approved', $model->find($approvedId)['status']);
+    }
+
+    public function testPreferenceRankNotesRejectReasonAndConflictWarning(): void
+    {
+        $model = new ScheduleModel();
+
+        // 無效志願順位應被擋下
+        $invalidRank = $this->actingAs($this->teacherA)->postForm('schedules/create', [
+            'course_name'     => '無效志願課',
+            'room_id'         => 1,
+            'schedule_type'   => 'weekly',
+            'day_of_week'     => 1,
+            'start_time'      => '09:10',
+            'end_time'        => '11:00',
+            'preference_rank' => 9,
+        ]);
+        $invalidRank->assertRedirectTo(url_to('schedules'));
+        $invalidRank->assertSessionHas('error', '志願順位需為第 1 至第 3 志願。');
+
+        // 教師 A 建立第 2 志願與備註
+        $this->actingAs($this->teacherA)->postForm('schedules/create', [
+            'course_name'     => '資料結構志願課',
+            'room_id'         => 1,
+            'schedule_type'   => 'weekly',
+            'day_of_week'     => 1,
+            'start_time'      => '09:10',
+            'end_time'        => '11:00',
+            'preference_rank' => 2,
+            'notes'           => '預計修課 60 人，需電腦教室',
+        ])->assertRedirectTo(url_to('schedules'));
+
+        $rowA = $model->where('course_name', '資料結構志願課')->first();
+        $this->assertNotNull($rowA);
+        $this->assertSame(2, (int) $rowA['preference_rank']);
+        $this->assertSame('預計修課 60 人，需電腦教室', $rowA['notes']);
+
+        // 教師 B 送出重疊時段，仍可建立待審核志願但應收到衝堂提醒 warning
+        $overlapCreate = $this->actingAs($this->teacherB)->postForm('schedules/create', [
+            'course_name'     => '演算法志願課',
+            'room_id'         => 1,
+            'schedule_type'   => 'weekly',
+            'day_of_week'     => 1,
+            'start_time'      => '10:10',
+            'end_time'        => '12:00',
+            'preference_rank' => 1,
+        ]);
+        $overlapCreate->assertRedirectTo(url_to('schedules'));
+        $overlapCreate->assertSessionHas('message', '排課資料已新增！');
+        $this->assertStringContainsString('資料結構志願課', (string) session('warning'));
+
+        $rowB = $model->where('course_name', '演算法志願課')->first();
+        $this->assertNotNull($rowB);
+
+        // 管理員退件並附帶退件原因
+        $this->actingAs($this->admin)->postForm('schedules/update/' . $rowB['id'], [
+            'teacher_id'      => $this->teacherB->id,
+            'course_name'     => '演算法志願課',
+            'room_id'         => 1,
+            'schedule_type'   => 'weekly',
+            'day_of_week'     => 1,
+            'start_time'      => '10:10',
+            'end_time'        => '12:00',
+            'preference_rank' => 1,
+            'quick_status'    => 'rejected',
+            'reject_reason'   => '此時段已優先保留給既有課程，請改選週三',
+        ])->assertRedirectTo(url_to('schedules'));
+
+        $rejectedB = $model->find($rowB['id']);
+        $this->assertSame('rejected', $rejectedB['status']);
+        $this->assertSame('此時段已優先保留給既有課程，請改選週三', $rejectedB['reject_reason']);
+
+        // 教師 B 進入頁面應看到退件原因、志願順位與匯出按鈕
+        $teacherPage = $this->actingAs($this->teacherB)->get('scheduling');
+        $teacherPage->assertOK();
+        $teacherPage->assertSee('退件原因：');
+        $teacherPage->assertSee('此時段已優先保留給既有課程，請改選週三');
+        $teacherPage->assertSee('第 1 志願');
+        $teacherPage->assertSee('匯出課表 CSV');
+        $teacherPage->assertSee('列印課表');
+
+        // 教師 B 修改時間重新送審後，退件原因應被清除且回到 pending
+        $this->actingAs($this->teacherB)->postForm('schedules/update/' . $rowB['id'], [
+            'course_name'     => '演算法志願課',
+            'room_id'         => 1,
+            'schedule_type'   => 'weekly',
+            'day_of_week'     => 3,
+            'start_time'      => '10:10',
+            'end_time'        => '12:00',
+            'preference_rank' => 1,
+        ])->assertRedirectTo(url_to('schedules'));
+
+        $resubmittedB = $model->find($rowB['id']);
+        $this->assertSame('pending', $resubmittedB['status']);
+        $this->assertNull($resubmittedB['reject_reason']);
     }
 }
