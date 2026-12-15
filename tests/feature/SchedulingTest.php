@@ -130,8 +130,7 @@ final class SchedulingTest extends CIUnitTestCase
         $this->assertSame('pending', $row['status']);
         $this->assertSame((int) $this->teacherA->id, (int) $row['teacher_id']);
 
-        // 管理員先核准後，教師再次修改必須回到 pending
-        $model->update($row['id'], ['status' => 'approved']);
+        // 教師可修改自己的待審核課程
         $update = $this->actingAs($this->teacherA)->postForm('schedules/update/' . $row['id'], [
             'course_name'   => '軟體工程實務',
             'room_id'       => 2,
@@ -155,10 +154,73 @@ final class SchedulingTest extends CIUnitTestCase
         ])->assertRedirectTo(url_to('schedules'));
         $this->assertSame('軟體工程實務', $model->find($row['id'])['course_name']);
 
-        // 本人可刪除
+        // 本人可刪除待審核課程
         $this->actingAs($this->teacherA)->postForm('schedules/delete/' . $row['id'])
             ->assertRedirectTo(url_to('schedules'));
         $this->assertNull($model->find($row['id']));
+    }
+
+    public function testTeacherCannotModifyOrDeleteApprovedScheduleButAdminCan(): void
+    {
+        $model = new ScheduleModel();
+        $id = (int) $model->insert([
+            'teacher_id'      => (int) $this->teacherA->id,
+            'room_id'         => 1,
+            'course_name'     => '已核准鎖定課程',
+            'schedule_date'   => null,
+            'day_of_week'     => 3,
+            'start_time'      => '09:10:00',
+            'end_time'        => '11:00:00',
+            'status'          => 'approved',
+            'preference_rank' => 1,
+        ], true);
+
+        // 教師頁面應顯示唯讀鎖定標示，不顯示該筆修改／刪除表單
+        $teacherPage = $this->actingAs($this->teacherA)->get('scheduling');
+        $teacherPage->assertOK();
+        $teacherPage->assertSee('已核准鎖定');
+        $teacherPage->assertSee('已通過審核，如需異動請聯繫管理員');
+        $teacherPage->assertDontSee('schedules/update/' . $id);
+        $teacherPage->assertDontSee('schedules/delete/' . $id);
+
+        // 教師直接 POST 修改已核准課程應被後端擋下
+        $blockedUpdate = $this->actingAs($this->teacherA)->postForm('schedules/update/' . $id, [
+            'course_name'   => '企圖修改已核准課',
+            'room_id'       => 2,
+            'schedule_type' => 'weekly',
+            'day_of_week'   => 4,
+            'start_time'    => '13:30',
+            'end_time'      => '15:20',
+        ]);
+        $blockedUpdate->assertRedirectTo(url_to('schedules'));
+        $blockedUpdate->assertSessionHas('error', '此排課已通過管理員審核，無法自行修改；如需異動請聯繫管理員。');
+        $afterBlockedUpdate = $model->find($id);
+        $this->assertSame('已核准鎖定課程', $afterBlockedUpdate['course_name']);
+        $this->assertSame('approved', $afterBlockedUpdate['status']);
+
+        // 教師直接 POST 刪除已核准課程也應被後端擋下
+        $blockedDelete = $this->actingAs($this->teacherA)->postForm('schedules/delete/' . $id);
+        $blockedDelete->assertRedirectTo(url_to('schedules'));
+        $blockedDelete->assertSessionHas('error', '此排課已通過管理員審核，無法自行刪除；如需異動請聯繫管理員。');
+        $this->assertNotNull($model->find($id));
+
+        // 管理員仍可正常修改與刪除已核准課程
+        $adminUpdate = $this->actingAs($this->admin)->postForm('schedules/update/' . $id, [
+            'teacher_id'    => $this->teacherA->id,
+            'course_name'   => '管理員調整後課程',
+            'room_id'       => 2,
+            'schedule_type' => 'weekly',
+            'day_of_week'   => 4,
+            'start_time'    => '13:30',
+            'end_time'      => '15:20',
+            'status'        => 'approved',
+        ]);
+        $adminUpdate->assertRedirectTo(url_to('schedules'));
+        $this->assertSame('管理員調整後課程', $model->find($id)['course_name']);
+
+        $this->actingAs($this->admin)->postForm('schedules/delete/' . $id)
+            ->assertRedirectTo(url_to('schedules'));
+        $this->assertNull($model->find($id));
     }
 
     public function testAdminSeesConflictsAndCanAssignApproveAndDragUpdate(): void
