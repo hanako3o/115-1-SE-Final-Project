@@ -17,7 +17,8 @@
 }
 
 /* 共用頁首：標出目前所在模組 */
-.site-links a[href$="/reservations"] { color: var(--navy); background: var(--surface); }
+/* 導覽列已有標成目前頁面的連結（例如首頁的「借用情況」）時，不再標「預約借用」 */
+.site-links:not(:has([aria-current="page"])) a[href$="/reservations"] { color: var(--navy); background: var(--surface); }
 
 .rsv-sr {
     position: absolute;
@@ -614,3 +615,41 @@ select.rsv-input {
 .rsv-log-msg { font-size: .9rem; overflow-wrap: anywhere; }
 .rsv-log-meta { display: block; margin-top: .2rem; color: var(--muted); font-size: .78rem; overflow-wrap: anywhere; }
 .rsv-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .75rem; margin-top: 1rem; color: var(--muted); font-size: .9rem; }
+
+/* 首頁「借用情況」總覽：一天 × 全部教室 × 每一節（app/Views/reservations/_usage_overview.php） */
+.usage-mode-switch { margin-bottom: 1rem; background: #fff; }
+/* 第二層切換：比上面的主分頁小一號，選中時用淺底，避免和主分頁搶 */
+.usage-mode-switch a { min-height: 36px; padding: .3rem .75rem; font-size: .875rem; }
+.usage-mode-switch a[aria-current="page"] { color: var(--navy); background: var(--rsv-soft); box-shadow: inset 0 0 0 1px var(--rsv-border-strong); }
+.usage-grid-note { margin: 1rem 0 0; color: var(--muted); font-size: .9375rem; }
+.usage-day-bar { align-items: center; }
+.usage-day-nav { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.usage-day-nav .rsv-input { width: auto; }
+.usage-swatch { display: inline-block; width: .9rem; height: .9rem; margin-inline-end: .35rem; border: 1px solid var(--rsv-border-strong); border-radius: 3px; vertical-align: -2px; }
+.usage-grid-wrap { overflow-x: auto; margin-top: .5rem; border: 1px solid var(--line); border-radius: var(--rsv-radius); background: #fff; box-shadow: var(--rsv-shadow); }
+.usage-grid-wrap:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.usage-grid { width: 100%; min-width: 58rem; border-collapse: collapse; font-size: .875rem; }
+.usage-grid th, .usage-grid td { padding: 0; border: 1px solid var(--line); text-align: center; }
+.usage-grid thead th { padding: .4rem .25rem; background: var(--surface); font-weight: 600; }
+.usage-period { display: block; font-size: 1rem; color: var(--ink); }
+.usage-time { display: block; font-size: .75rem; font-weight: 400; color: var(--muted); }
+.usage-room-col { position: sticky; left: 0; z-index: 1; min-width: 9rem; padding: .5rem .75rem !important; text-align: start !important; background: #fff; }
+thead .usage-room-col { background: var(--surface); }
+.usage-room-col a { color: var(--navy); font-weight: 600; text-decoration: none; }
+.usage-room-col a:hover { text-decoration: underline; }
+.usage-cell > a, .usage-cell > span { display: flex; align-items: center; justify-content: center; min-height: 2.5rem; padding: .3rem .2rem; line-height: 1.3; text-decoration: none; }
+.usage-cell.is-free > a { color: #6b8a7a; font-size: .8125rem; }
+.usage-cell.is-free > a:hover, .usage-cell.is-free > a:focus-visible { background: var(--rsv-ok-bg); outline: none; text-decoration: underline; }
+.usage-cell.is-free > span { color: var(--muted); }
+.usage-cell.is-booked, .usage-swatch.is-booked { background: var(--rsv-ok-bg); color: var(--rsv-ok); font-weight: 600; }
+.usage-swatch.is-booked { border-color: #2f7d52; }
+.usage-cell.is-pending, .usage-swatch.is-pending { background: var(--rsv-warn-bg); color: var(--rsv-warn); font-weight: 600; }
+.usage-swatch.is-pending { border-color: #c98a00; }
+.usage-cell.is-course, .usage-swatch.is-course { background: var(--rsv-course-bg); color: var(--rsv-course); font-weight: 600; }
+.usage-swatch.is-course { border-color: var(--rsv-course); }
+.usage-swatch.is-free { background: #fff; }
+.usage-cell.is-past { opacity: .45; }
+@media (max-width: 575.98px) {
+    .usage-room-col { min-width: 6.5rem; padding: .4rem .5rem !important; }
+    .usage-grid { font-size: .8125rem; }
+}

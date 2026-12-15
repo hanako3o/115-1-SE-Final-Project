@@ -12,7 +12,7 @@
 <?= $this->endSection() ?>
 <?= $this->section('content') ?>
         <div class="page-heading">
-            <a class="back-link" href="<?= esc(base_url(), 'attr') ?>">返回教室清單</a>
+            <a class="back-link" href="<?= esc(site_url('spaces'), 'attr') ?>">返回教室清單</a>
             <h1><?= esc($room['name']) ?></h1>
         </div>
 
@@ -51,7 +51,10 @@
         </dl>
 
         <?php if (isset($room['id'])): ?>
-            <p><a class="action-button" href="<?= esc(url_to('spaces.reserve', $room['id']), 'attr') ?>">預約這間教室</a></p>
+            <p class="detail-actions">
+                <a class="action-button" href="<?= esc(url_to('spaces.reserve', $room['id']), 'attr') ?>">預約這間教室</a>
+                <a class="action-button is-secondary" href="<?= esc(base_url('?' . http_build_query(['room_id' => (int) $room['id']])), 'attr') ?>">查看借用情況</a>
+            </p>
         <?php endif ?>
 
         <?php if ($cover !== null): ?>

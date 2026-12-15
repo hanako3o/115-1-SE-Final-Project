@@ -69,7 +69,8 @@ class ReservationService
     public function create(int $userId, array $input, ?string $ip = null): int
     {
         try {
-            return $this->oneAtATime(fn (): int => $this->tryCreate($userId, $input, $ip));
+            // 和排課共用同一把鎖，送出一個一個處理，避免同時搶同一時段重複借出（見 RoomBookingLock）
+            return RoomBookingLock::run(fn (): int => $this->tryCreate($userId, $input, $ip));
         } catch (ReservationException $e) {
             // 被擋下的申請：只記原因、教室、時段，不記使用者填的用途
             $this->audit->record($this->snapshot(self::inputSnapshot($input)) + [
@@ -83,37 +84,6 @@ class ReservationService
             ]);
 
             throw $e;
-        }
-    }
-
-    /**
-     * 送出預約排隊一個一個處理（檔案鎖）。
-     *
-     * 不排隊時兩個人同時搶同一間、同一節：兩邊都先查到「沒人借」再寫入。
-     * MySQL 會兩筆都成功（重複借出）；SQLite 會互相卡住，其中一方 500「database is locked」
-     * （2026-12-13 用兩個伺服器同時送出 24 輪實測：24 輪都有一方 500）。
-     * 只鎖送出預約這一步，查詢、審核不受影響。部署成多台伺服器時要改用資料庫的鎖。
-     *
-     * @template T
-     *
-     * @param callable(): T $work
-     *
-     * @return T
-     */
-    private function oneAtATime(callable $work)
-    {
-        $handle = @fopen(WRITEPATH . 'reservations-booking.lock', 'c');
-        if ($handle === false) {
-            return $work();
-        }
-
-        try {
-            flock($handle, LOCK_EX);
-
-            return $work();
-        } finally {
-            flock($handle, LOCK_UN);
-            fclose($handle);
         }
     }
 

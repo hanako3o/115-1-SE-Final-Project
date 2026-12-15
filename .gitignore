@@ -63,6 +63,9 @@ Vagrantfile
 /writable/debugbar/*
 !/writable/debugbar/index.html
 
+# 預約／排課寫入時的檔案鎖（RoomBookingLock），執行時產生
+/writable/reservations-booking.lock
+
 php_errors.log
 
 #-------------------------

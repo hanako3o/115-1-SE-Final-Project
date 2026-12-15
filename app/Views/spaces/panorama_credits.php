@@ -2,7 +2,7 @@
 <?= $this->section('title') ?>全景素材授權<?= $this->endSection() ?>
 <?= $this->section('content') ?>
     <div class="page-heading">
-        <a class="back-link" href="<?= esc(base_url(), 'attr') ?>">返回教室清單</a>
+        <a class="back-link" href="<?= esc(site_url('spaces'), 'attr') ?>">返回教室清單</a>
         <h1>全景素材授權</h1>
     </div>
     <p>網站使用縮小尺寸的全景示意圖。</p>

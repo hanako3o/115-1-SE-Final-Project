@@ -131,13 +131,19 @@ $schedulingConfig = [
     'reservations'  => $activeReservations,
 ];
 
-$oldScheduleType = (string) old('schedule_type', 'weekly');
+// 送出的欄位可能被改成陣列（如 room_id[]=1），回填時只接受純量，否則用預設值，避免 Array to string conversion
+$oldText = static function (string $key, string $default = ''): string {
+    $value = old($key, $default);
+
+    return is_scalar($value) ? (string) $value : $default;
+};
+$oldScheduleType = $oldText('schedule_type', 'weekly');
 if (! in_array($oldScheduleType, ['weekly', 'single'], true)) {
     $oldScheduleType = 'weekly';
 }
-$oldDayOfWeek = (string) old('day_of_week', '1');
-$oldTeacherId = (string) old('teacher_id', '');
-$oldRoomId    = (string) old('room_id', '');
+$oldDayOfWeek = $oldText('day_of_week', '1');
+$oldTeacherId = $oldText('teacher_id', '');
+$oldRoomId    = $oldText('room_id', '');
 ?>
 <?= $this->extend('spaces/layout') ?>
 <?= $this->section('title') ?>志願排課<?= $this->endSection() ?>
@@ -401,7 +407,7 @@ $oldRoomId    = (string) old('room_id', '');
                         <?php endif ?>
                         <div class="sched-field">
                             <label for="new-course-name">課程名稱</label>
-                            <input id="new-course-name" type="text" name="course_name" class="sched-input" value="<?= esc((string) old('course_name', ''), 'attr') ?>" placeholder="例如：軟體工程" maxlength="100" required>
+                            <input id="new-course-name" type="text" name="course_name" class="sched-input" value="<?= esc($oldText('course_name', ''), 'attr') ?>" placeholder="例如：軟體工程" maxlength="100" required>
                         </div>
                         <div class="sched-field">
                             <label for="new-room">教室</label>
@@ -429,15 +435,15 @@ $oldRoomId    = (string) old('room_id', '');
                         </div>
                         <div class="sched-field" data-single-field <?= $oldScheduleType === 'weekly' ? 'hidden' : '' ?>>
                             <label for="new-date">排課日期</label>
-                            <input id="new-date" type="date" name="schedule_date" class="sched-input" value="<?= esc((string) old('schedule_date', ''), 'attr') ?>" <?= $oldScheduleType === 'weekly' ? 'disabled' : 'required' ?>>
+                            <input id="new-date" type="date" name="schedule_date" class="sched-input" value="<?= esc($oldText('schedule_date', ''), 'attr') ?>" <?= $oldScheduleType === 'weekly' ? 'disabled' : 'required' ?>>
                         </div>
                         <div class="sched-field">
                             <label for="new-start-time">開始時間</label>
-                            <input id="new-start-time" type="time" name="start_time" class="sched-input" value="<?= esc((string) old('start_time', ''), 'attr') ?>" min="08:00" max="22:20" required>
+                            <input id="new-start-time" type="time" name="start_time" class="sched-input" value="<?= esc($oldText('start_time', ''), 'attr') ?>" min="08:00" max="22:20" required>
                         </div>
                         <div class="sched-field">
                             <label for="new-end-time">結束時間</label>
-                            <input id="new-end-time" type="time" name="end_time" class="sched-input" value="<?= esc((string) old('end_time', ''), 'attr') ?>" min="08:00" max="22:20" aria-describedby="create-time-error" required>
+                            <input id="new-end-time" type="time" name="end_time" class="sched-input" value="<?= esc($oldText('end_time', ''), 'attr') ?>" min="08:00" max="22:20" aria-describedby="create-time-error" required>
                             <p id="create-time-error" class="sched-field-error" role="alert" hidden></p>
                         </div>
                     </div>

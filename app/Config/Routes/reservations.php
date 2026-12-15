@@ -34,13 +34,17 @@ $routes->group('reservations/items', ['namespace' => 'App\Controllers\Reservatio
     $routes->post('(:num)', 'Items::update/$1');
 });
 
+// 教室週視圖：不用登入也能看借用情況（別人的借用只顯示狀態）。訪客的查詢次數在 Calendar::events 依 IP 限制
+$routes->group('reservations', ['namespace' => 'App\Controllers\Reservations', 'filter' => ['invalidchars', 'secureheaders']], static function (RouteCollection $routes) {
+    $routes->get('calendar', 'Calendar::calendar');
+    $routes->get('events', 'Calendar::events');
+});
+
 // 登入、帳號已核准、角色是 member／teacher／admin 的使用者
 $routes->group('reservations', ['namespace' => 'App\Controllers\Reservations', 'filter' => $members], static function (RouteCollection $routes) {
     $routes->get('/', 'Reservations::index');
     $routes->post('/', 'Reservations::create');
     $routes->get('new', 'Reservations::new');
-    $routes->get('calendar', 'Reservations::calendar');
-    $routes->get('events', 'Reservations::events');
     $routes->get('availability', 'Reservations::availability');
     $routes->post('(:num)/cancel', 'Reservations::cancel/$1');
 });

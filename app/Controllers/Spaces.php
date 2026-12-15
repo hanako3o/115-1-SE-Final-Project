@@ -2,6 +2,9 @@
 
 namespace App\Controllers;
 
+use App\Libraries\Reservations\RoomDirectory;
+use App\Libraries\Reservations\RoomUsageGrid;
+use App\Libraries\Reservations\TimeSlot;
 use App\Libraries\RoomPhotos;
 use App\Models\RoomModel;
 use CodeIgniter\Exceptions\PageNotFoundException;
@@ -12,8 +15,25 @@ use Config\PanoramaExamples;
 
 class Spaces extends BaseController
 {
+    /** 首頁 /：預設先看「借用情況」。帶 view=list、view=map 或舊網址 /?floor=… 時照舊顯示清單、平面圖。 */
+    public function home(): string
+    {
+        // 首頁預設是教室清單；?view=usage、帶 room_id 或 date 時是借用情況
+        $request = $this->request;
+        if ($request->getGet('view') === 'usage' || $request->getGet('room_id') !== null || $request->getGet('date') !== null) {
+            return $this->usage();
+        }
+
+        return $this->index();
+    }
+
+    /** /spaces：預設是教室清單 */
     public function index(): string
     {
+        if ($this->request->getGet('view') === 'usage') {
+            return $this->usage();
+        }
+
         $plans = config(FloorPlans::class)->markers;
         $mapView = $this->request->getGet('view') === 'map';
         $rooms = $this->listedRooms();
@@ -26,11 +46,52 @@ class Spaces extends BaseController
         $cards = $floor === null ? $rooms : $roomsByFloor[$floor];
 
         return view('spaces/index', [
+            'usageView' => false,
+            'weekMode' => false,
             'mapView' => $mapView,
             'floors' => $floors,
             'floor' => $floor,
             'cards' => $mapView ? array_values(array_filter($cards, static fn (array $room): bool => $room['registered'])) : $cards,
             'markers' => $mapView ? $plans[$floor] : [],
+        ]);
+    }
+
+    /** 首頁「借用情況」：不用登入就能看每間教室一週的借用與上課時段（別人的借用只顯示狀態）。 */
+    /**
+     * 借用情況：預設是「全部教室總覽」（一天 × 每一節）；帶 room_id 時改看單間教室整週的週曆。
+     */
+    private function usage(): string
+    {
+        $rooms = (new RoomDirectory())->details();
+        $requestedRoom = TimeSlot::positiveInt($this->request->getGet('room_id'));
+        $weekMode = $requestedRoom > 0;
+        $roomId = array_key_exists($requestedRoom, $rooms) ? $requestedRoom : (int) (array_key_first($rooms) ?? 0);
+
+        // 總覽的日期：預設今天；格式不對或超出可查範圍（前 30 天到可預約的最後一天）就回到今天
+        $today = TimeSlot::now()->toDateString();
+        $date = $this->request->getGet('date');
+        $earliest = TimeSlot::now()->subDays(30)->toDateString();
+        $latest = TimeSlot::now()->addDays(TimeSlot::MAX_DAYS_AHEAD)->toDateString();
+        if (! is_string($date) || ! TimeSlot::isValidDate($date) || $date < $earliest || $date > $latest) {
+            $date = $today;
+        }
+
+        return view('spaces/index', [
+            'mapView' => false,
+            'usageView' => true,
+            'weekMode' => $weekMode,
+            'floors' => [],
+            'floor' => null,
+            'cards' => [],
+            'markers' => [],
+            'rooms' => $rooms,
+            'roomId' => $roomId,
+            'calendarAction' => base_url(),
+            'grid' => $weekMode ? [] : (new RoomUsageGrid())->forDate($date),
+            'gridDate' => $date,
+            'gridToday' => $today,
+            'gridEarliest' => $earliest,
+            'gridLatest' => $latest,
         ]);
     }
 

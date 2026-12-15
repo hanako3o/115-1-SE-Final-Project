@@ -21,7 +21,7 @@ class StaffAccessAudit implements FilterInterface
         }
 
         $method = strtoupper($request->getMethod());
-        $path   = '/' . ltrim($request->getUri()->getPath(), '/');
+        $path   = ReservationThrottle::routePath($request);
         (new AuditLog())->record([
             'level'          => 'danger',
             'category'       => 'access',

@@ -76,13 +76,13 @@ pwsh -File tests/shared-auth.ps1
 
 ## 模組接入方式
 
-執行 migration 後，使用 `php spark db:seed RoomSeeder` 將管院相簿中的 18 個場地建檔。公開教室清單就是首頁，可用「按樓層選」篩選場地。Seeder 依教室編號跳過既有資料。借用和排課模組使用 `rooms.id` 作為 `room_id`，教室編號顯示使用 `rooms.code`。
+執行 migration 後，使用 `php spark db:seed RoomSeeder` 將管院相簿中的 18 個場地建檔。公開教室清單在 `/spaces`，可用「按樓層選」篩選場地。Seeder 依教室編號跳過既有資料。借用和排課模組使用 `rooms.id` 作為 `room_id`，教室編號顯示使用 `rooms.code`。
 
-首頁可切換至「樓層平面圖」，用下拉選單瀏覽 B1 至 5F。官方 PNG 位於 `public/images/floors/`，房號標記依原圖核對，位置設定存於 `app/Config/FloorPlans.php`。
+首頁 `/` 預設顯示「教室清單」，分頁依序是教室清單、借用情況、樓層平面圖。「借用情況」（`/?view=usage`）不用登入就能看：預設是「全部教室（一天）」總覽，每間教室每一節標成可借、已借、待審或上課，點可借的格子直接帶到預約表單（`/?date=YYYY-MM-DD` 換日期）；切到「單間教室（整週）」（`/?room_id=N`）是單間教室的週曆，和 `/reservations/calendar` 同一份。訪客只看到狀態和課程名稱，看不到借用人與用途。平面圖用下拉選單瀏覽 B1 至 5F。官方 PNG 位於 `public/images/floors/`，房號標記依原圖核對，位置設定存於 `app/Config/FloorPlans.php`。
 
 管理員可從會員頁進入「教室管理」，預覽與更換封面，並新增、替換或移除相簿照片。上傳接受 2 MB 以內的 JPG、PNG、WebP，圖片存在 `writable/uploads/room-photos/`，部署備份時請和資料庫一併保存。系統會拒絕刪除已有借用或排課紀錄的教室，包含歷史紀錄。
 
-首頁右上角可進入「預約借用」、「志願排課」和會員功能。教室詳細頁的「預約這間教室」會預先帶入教室，訪客可以先登入再接續操作。志願排課使用相同的教室清單，借用和排課都會檢查對方已使用的時段。
+首頁右上角的導覽列依身分顯示：訪客看到「借用情況」、申請帳號與登入；會員多了「預約借用」與會員頁；教師與管理員再多「志願排課」。教室詳細頁的「預約這間教室」會預先帶入教室，訪客可以先登入再接續操作。志願排課使用相同的教室清單，借用和排課都會檢查對方已使用的時段。
 
 管院官網的教室封面和相簿照片放在 `public/images/rooms/`，依場地編號分資料夾。`app/Config/room-photos.json` 記錄圖片路徑、尺寸和官網來源。教室詳細頁依 `rooms.code` 顯示對應的相簿。
 
@@ -90,7 +90,7 @@ pwsh -File tests/shared-auth.ps1
 
 示意圖的來源及作者記錄在 `app/Config/PanoramaExamples.php`，公開授權資訊集中於 `/spaces/panorama-credits`。改用教室實拍照時，請移除對應的示意圖設定。
 
-- 首頁 `/` 與既有的 `/spaces` 都可開啟公開教室清單。登入後功能的路由加上 `['filter' => 'session']`，即可在每次請求檢查登入與審核狀態。
+- 首頁 `/` 和 `/spaces` 都是公開教室清單；借用情況是 `/?view=usage`（帶 `room_id` 或 `date` 也會顯示借用情況）。登入後功能的路由加上 `['filter' => 'session']`，即可在每次請求檢查登入與審核狀態。
 - 限定角色的路由同時套用兩個 filter，例如 `['filter' => ['session', 'group:teacher,admin']]`。公開註冊一律建立 `member`，管理員可指派 `member`、`teacher`、`admin`。
 - 審核狀態存於 Shield 的 `users.status`。尚無審核紀錄的既有帳號也需核准。借用（`/reservations`）與排課（`/scheduling`）以 `auth()->id()` 關聯使用者，以 `room_id` 關聯模組一維護的教室。
 - 各組員從更新後的 `main` 開功能分支，透過 PR 整合。各模組維護自己的 migration。
