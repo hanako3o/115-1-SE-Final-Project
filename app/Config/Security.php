@@ -71,7 +71,8 @@ class Security extends BaseConfig
      *
      * Regenerate CSRF Token on every submission.
      */
-    public bool $regenerate = true;
+    // 改為 false：CSRF token 仍綁定於目前 session，但同瀏覽器開兩個分頁操作或登入時不會互相讓對方 token 過期。
+    public bool $regenerate = false;
 
     /**
      * --------------------------------------------------------------------------

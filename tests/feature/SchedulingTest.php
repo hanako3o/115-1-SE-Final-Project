@@ -160,7 +160,7 @@ final class SchedulingTest extends CIUnitTestCase
         $this->assertNull($model->find($row['id']));
     }
 
-    public function testTeacherCannotModifyOrDeleteApprovedScheduleButAdminCan(): void
+    public function testApprovedScheduleIsLockedForBothTeacherAndAdmin(): void
     {
         $model = new ScheduleModel();
         $id = (int) $model->insert([
@@ -175,15 +175,18 @@ final class SchedulingTest extends CIUnitTestCase
             'preference_rank' => 1,
         ], true);
 
-        // 教師頁面應顯示唯讀鎖定標示，不顯示該筆修改／刪除表單
-        $teacherPage = $this->actingAs($this->teacherA)->get('scheduling');
-        $teacherPage->assertOK();
-        $teacherPage->assertSee('已核准鎖定');
-        $teacherPage->assertSee('已通過審核，如需異動請聯繫管理員');
-        $teacherPage->assertDontSee('schedules/update/' . $id);
-        $teacherPage->assertDontSee('schedules/delete/' . $id);
+        // 教師與管理員頁面皆應顯示唯讀鎖定標示，不顯示該筆修改／刪除表單
+        foreach ([$this->teacherA, $this->admin] as $actor) {
+            $page = $this->actingAs($actor)->get('scheduling');
+            $page->assertOK();
+            $page->assertSee('已核准鎖定');
+            $page->assertSee('課程已核准並鎖定，不可再修改或儲存');
+            $page->assertDontSee('schedules/update/' . $id);
+            $page->assertDontSee('schedules/delete/' . $id);
+            $page->assertDontSee('name="status"');
+        }
 
-        // 教師直接 POST 修改已核准課程應被後端擋下
+        // 教師直接 POST 修改／刪除已核准課程應被後端擋下
         $blockedUpdate = $this->actingAs($this->teacherA)->postForm('schedules/update/' . $id, [
             'course_name'   => '企圖修改已核准課',
             'room_id'       => 2,
@@ -193,34 +196,48 @@ final class SchedulingTest extends CIUnitTestCase
             'end_time'      => '15:20',
         ]);
         $blockedUpdate->assertRedirectTo(url_to('schedules'));
-        $blockedUpdate->assertSessionHas('error', '此排課已通過管理員審核，無法自行修改；如需異動請聯繫管理員。');
-        $afterBlockedUpdate = $model->find($id);
-        $this->assertSame('已核准鎖定課程', $afterBlockedUpdate['course_name']);
-        $this->assertSame('approved', $afterBlockedUpdate['status']);
+        $blockedUpdate->assertSessionHas('error', '此排課已通過管理員審核並鎖定，無法自行修改；如需異動請聯繫管理員。');
+        $this->assertSame('已核准鎖定課程', $model->find($id)['course_name']);
 
-        // 教師直接 POST 刪除已核准課程也應被後端擋下
         $blockedDelete = $this->actingAs($this->teacherA)->postForm('schedules/delete/' . $id);
         $blockedDelete->assertRedirectTo(url_to('schedules'));
-        $blockedDelete->assertSessionHas('error', '此排課已通過管理員審核，無法自行刪除；如需異動請聯繫管理員。');
+        $blockedDelete->assertSessionHas('error', '此排課已通過管理員審核並鎖定，無法自行刪除；如需異動請聯繫管理員。');
         $this->assertNotNull($model->find($id));
 
-        // 管理員仍可正常修改與刪除已核准課程
+        // 管理員直接 POST 修改／刪除／拖曳已核准課程也應被鎖定擋下
         $adminUpdate = $this->actingAs($this->admin)->postForm('schedules/update/' . $id, [
             'teacher_id'    => $this->teacherA->id,
-            'course_name'   => '管理員調整後課程',
+            'course_name'   => '管理員企圖修改已核准課',
             'room_id'       => 2,
             'schedule_type' => 'weekly',
             'day_of_week'   => 4,
             'start_time'    => '13:30',
             'end_time'      => '15:20',
-            'status'        => 'approved',
         ]);
         $adminUpdate->assertRedirectTo(url_to('schedules'));
-        $this->assertSame('管理員調整後課程', $model->find($id)['course_name']);
+        $adminUpdate->assertSessionHas('error', '此排課已核准並鎖定，無法再儲存或修改。');
+        $this->assertSame('已核准鎖定課程', $model->find($id)['course_name']);
 
-        $this->actingAs($this->admin)->postForm('schedules/delete/' . $id)
-            ->assertRedirectTo(url_to('schedules'));
-        $this->assertNull($model->find($id));
+        $adminDelete = $this->actingAs($this->admin)->postForm('schedules/delete/' . $id);
+        $adminDelete->assertRedirectTo(url_to('schedules'));
+        $adminDelete->assertSessionHas('error', '此排課已核准並鎖定，無法刪除。');
+        $this->assertNotNull($model->find($id));
+
+        $adminDrag = $this->actingAs($this->admin)
+            ->withHeaders([
+                'X-Requested-With' => 'XMLHttpRequest',
+                'X-CSRF-TOKEN'     => csrf_hash(),
+            ])
+            ->withBodyFormat('json')
+            ->post('schedules/drag-update', [
+                'id'            => $id,
+                'schedule_date' => null,
+                'day_of_week'   => 4,
+                'start_time'    => '13:30:00',
+                'end_time'      => '15:20:00',
+            ]);
+        $adminDrag->assertStatus(422);
+        $this->assertSame('09:10:00', $model->find($id)['start_time']);
     }
 
     public function testAdminSeesConflictsAndCanAssignApproveAndDragUpdate(): void
@@ -255,22 +272,7 @@ final class SchedulingTest extends CIUnitTestCase
         $page->assertSee('作業系統');
         $page->assertSee('定位課程 A');
 
-        // 管理員核准課程 A 並改老師
-        $this->actingAs($this->admin)->postForm('schedules/update/' . $idA, [
-            'teacher_id'    => $this->teacherB->id,
-            'course_name'   => '資料庫系統',
-            'room_id'       => 2,
-            'schedule_date' => $this->date,
-            'start_time'    => '13:00',
-            'end_time'      => '15:00',
-            'status'        => 'approved',
-        ])->assertRedirectTo(url_to('schedules'));
-
-        $after = $model->find($idA);
-        $this->assertSame('approved', $after['status']);
-        $this->assertSame((int) $this->teacherB->id, (int) $after['teacher_id']);
-
-        // 管理員透過 drag-update API 拖曳修改時段
+        // 管理員先透過 drag-update API 拖曳待審核課程 A 調整時段
         $drag = $this->actingAs($this->admin)
             ->withHeaders([
                 'X-Requested-With' => 'XMLHttpRequest',
@@ -288,6 +290,21 @@ final class SchedulingTest extends CIUnitTestCase
         $json = json_decode($drag->getJSON(), true);
         $this->assertSame('success', $json['status'] ?? null);
         $this->assertSame('14:00:00', $model->find($idA)['start_time']);
+
+        // 接著管理員改老師並按核准按鈕
+        $this->actingAs($this->admin)->postForm('schedules/update/' . $idA, [
+            'teacher_id'    => $this->teacherB->id,
+            'course_name'   => '資料庫系統',
+            'room_id'       => 2,
+            'schedule_date' => $this->date,
+            'start_time'    => '14:00',
+            'end_time'      => '16:00',
+            'quick_status'  => 'approved',
+        ])->assertRedirectTo(url_to('schedules'));
+
+        $after = $model->find($idA);
+        $this->assertSame('approved', $after['status']);
+        $this->assertSame((int) $this->teacherB->id, (int) $after['teacher_id']);
     }
 
     public function testScheduleCreationIsBlockedByConflictingReservation(): void
@@ -468,23 +485,7 @@ final class SchedulingTest extends CIUnitTestCase
         $adminPage->assertSee('value="approved"');
         $adminPage->assertSee('value="rejected"');
 
-        // 管理員一鍵核准
-        $approve = $this->actingAs($this->admin)->postForm('schedules/update/' . $id, [
-            'teacher_id'    => $this->teacherA->id,
-            'course_name'   => '一鍵審核測試課',
-            'room_id'       => 1,
-            'schedule_type' => 'weekly',
-            'day_of_week'   => 4,
-            'start_time'    => '09:10',
-            'end_time'      => '12:00',
-            'status'        => 'pending',
-            'quick_status'  => 'approved',
-        ]);
-        $approve->assertRedirectTo(url_to('schedules'));
-        $approve->assertSessionHas('message', '已核准該筆排課！');
-        $this->assertSame('approved', $model->find($id)['status']);
-
-        // 管理員一鍵退件
+        // 管理員先一鍵退件
         $reject = $this->actingAs($this->admin)->postForm('schedules/update/' . $id, [
             'teacher_id'    => $this->teacherA->id,
             'course_name'   => '一鍵審核測試課',
@@ -493,12 +494,26 @@ final class SchedulingTest extends CIUnitTestCase
             'day_of_week'   => 4,
             'start_time'    => '09:10',
             'end_time'      => '12:00',
-            'status'        => 'approved',
             'quick_status'  => 'rejected',
         ]);
         $reject->assertRedirectTo(url_to('schedules'));
         $reject->assertSessionHas('message', '已退件該筆排課！');
         $this->assertSame('rejected', $model->find($id)['status']);
+
+        // 管理員再一鍵核准（核准後即鎖定）
+        $approve = $this->actingAs($this->admin)->postForm('schedules/update/' . $id, [
+            'teacher_id'    => $this->teacherA->id,
+            'course_name'   => '一鍵審核測試課',
+            'room_id'       => 1,
+            'schedule_type' => 'weekly',
+            'day_of_week'   => 4,
+            'start_time'    => '09:10',
+            'end_time'      => '12:00',
+            'quick_status'  => 'approved',
+        ]);
+        $approve->assertRedirectTo(url_to('schedules'));
+        $approve->assertSessionHas('message', '已核准該筆排課！');
+        $this->assertSame('approved', $model->find($id)['status']);
     }
 
     public function testAdminCannotApproveOrDragIntoConflictingApprovedSchedule(): void
@@ -559,7 +574,7 @@ final class SchedulingTest extends CIUnitTestCase
         $this->assertStringContainsString('無法核准', (string) session('error'));
         $this->assertNull($model->where('course_name', '管理員衝堂新課')->first());
 
-        // 另一門已核准課程被拖曳到同一位老師同時段，也應回傳 422 擋下
+        // 已核准課程無法拖曳（回傳 422 鎖定提示）
         $otherApprovedId = (int) $model->insert([
             'teacher_id'      => (int) $this->teacherA->id,
             'room_id'         => 2,
@@ -588,7 +603,7 @@ final class SchedulingTest extends CIUnitTestCase
         $blockedDrag->assertStatus(422);
         $dragJson = json_decode($blockedDrag->getJSON(), true);
         $this->assertSame('error', $dragJson['status'] ?? null);
-        $this->assertStringContainsString('無法核准', (string) ($dragJson['message'] ?? ''));
+        $this->assertStringContainsString('已鎖定', (string) ($dragJson['message'] ?? ''));
         $this->assertSame('13:30:00', $model->find($otherApprovedId)['start_time']);
         $this->assertSame('approved', $model->find($approvedId)['status']);
     }

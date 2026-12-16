@@ -7,5 +7,5 @@ use CodeIgniter\Model;
 class RoomModel extends Model
 {
     protected $table = 'rooms';
-    protected $allowedFields = ['code', 'name', 'floor', 'description'];
+    protected $allowedFields = ['code', 'name', 'floor', 'description', 'map_x', 'map_y'];
 }
