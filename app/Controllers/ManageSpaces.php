@@ -7,6 +7,7 @@ use App\Models\RoomModel;
 use CodeIgniter\Database\Exceptions\DatabaseException;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\HTTP\ResponseInterface;
+use Config\FloorPlans;
 use InvalidArgumentException;
 use Throwable;
 
@@ -28,7 +29,10 @@ class ManageSpaces extends BaseController
 
     public function create(): string
     {
-        return view('spaces/form', ['room' => []]);
+        return view('spaces/form', [
+            'room' => [],
+            'floorPlans' => array_keys(config(FloorPlans::class)->markers),
+        ]);
     }
 
     public function store(): ResponseInterface
@@ -39,8 +43,17 @@ class ManageSpaces extends BaseController
     public function edit(string $id): string
     {
         $room = $this->findRoom($id);
+        $defaultMarker = config(FloorPlans::class)->markers[$room['floor'] ?? ''][$room['code'] ?? ''] ?? null;
+        if (($room['map_x'] ?? null) === null && $defaultMarker !== null) {
+            $room['map_x'] = $defaultMarker[0];
+            $room['map_y'] = $defaultMarker[1];
+        }
 
-        return view('spaces/form', ['room' => $room, 'media' => (new RoomPhotos())->forRoom($room)]);
+        return view('spaces/form', [
+            'room' => $room,
+            'media' => (new RoomPhotos())->forRoom($room),
+            'floorPlans' => array_keys(config(FloorPlans::class)->markers),
+        ]);
     }
 
     public function update(string $id): ResponseInterface
@@ -121,6 +134,13 @@ class ManageSpaces extends BaseController
             $room[$field] = is_string($value) ? trim($value) : '';
         }
 
+        $rawMapX = $this->request->getPost('map_x');
+        $rawMapY = $this->request->getPost('map_y');
+        $mapXStr = is_string($rawMapX) ? trim($rawMapX) : '';
+        $mapYStr = is_string($rawMapY) ? trim($rawMapY) : '';
+        $room['map_x'] = $mapXStr === '' ? null : $mapXStr;
+        $room['map_y'] = $mapYStr === '' ? null : $mapYStr;
+
         $uniqueCode = $id === null ? 'is_unique[rooms.code]' : "is_unique[rooms.code,id,$id]";
         $rules = [
             'code' => [
@@ -147,7 +167,21 @@ class ManageSpaces extends BaseController
         $errors = [];
         if (! $this->validateData($room, $rules)) {
             $errors = $this->validator->getErrors();
-        } else {
+        }
+        if (($room['map_x'] !== null) xor ($room['map_y'] !== null)) {
+            $errors['map_x'] = '請同時指定平面圖 X 與 Y 座標，或清除兩者。';
+        } elseif ($room['map_x'] !== null) {
+            $x = filter_var($room['map_x'], FILTER_VALIDATE_FLOAT);
+            $y = filter_var($room['map_y'], FILTER_VALIDATE_FLOAT);
+            if ($x === false || $y === false || $x < 0 || $x > 100 || $y < 0 || $y > 100) {
+                $errors['map_x'] = '平面圖座標須介於 0 至 100 之間。';
+            } else {
+                $room['map_x'] = round((float) $x, 2);
+                $room['map_y'] = round((float) $y, 2);
+            }
+        }
+
+        if ($errors === []) {
             $rooms = model(RoomModel::class);
             try {
                 $saved = $id === null ? $rooms->insert($room, false) : $rooms->update($id, $room);
@@ -165,7 +199,7 @@ class ManageSpaces extends BaseController
 
             if ($saved) {
                 return redirect()->route('admin.spaces')
-                    ->with('message', $id === null ? '已新增教室。' : '已更新教室。');
+                    ->with('message', $id === null ? '已新增教室並建立平面圖快捷點。' : '已更新教室。');
             }
             if ($errors === []) {
                 $errors['form'] = '儲存失敗，請稍後再試。';
@@ -176,6 +210,7 @@ class ManageSpaces extends BaseController
             'room' => $room + ['id' => $id],
             'errors' => $errors,
             'media' => $id === null ? null : (new RoomPhotos())->forRoom($this->findRoom((string) $id)),
+            'floorPlans' => array_keys(config(FloorPlans::class)->markers),
         ]));
     }
 }

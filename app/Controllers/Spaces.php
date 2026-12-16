@@ -24,13 +24,24 @@ class Spaces extends BaseController
         $floors = array_map('strval', array_keys($mapView ? $plans : $roomsByFloor));
         $floor = $this->selectedFloor($floors) ?? ($mapView ? '1F' : null);
         $cards = $floor === null ? $rooms : $roomsByFloor[$floor];
+        $mapCards = $mapView ? array_values(array_filter($cards, static fn (array $room): bool => $room['registered'])) : $cards;
+
+        $markers = [];
+        if ($mapView && $floor !== null) {
+            $markers = $plans[$floor] ?? [];
+            foreach ($mapCards as $room) {
+                if ($room['map_x'] !== null && $room['map_y'] !== null) {
+                    $markers[$room['code']] = [(float) $room['map_x'], (float) $room['map_y']];
+                }
+            }
+        }
 
         return view('spaces/index', [
             'mapView' => $mapView,
             'floors' => $floors,
             'floor' => $floor,
-            'cards' => $mapView ? array_values(array_filter($cards, static fn (array $room): bool => $room['registered'])) : $cards,
-            'markers' => $mapView ? $plans[$floor] : [],
+            'cards' => $mapCards,
+            'markers' => $markers,
         ]);
     }
 
@@ -120,14 +131,22 @@ class Spaces extends BaseController
         foreach ($catalog + $registeredRooms as $code => $entry) {
             $room = $registeredRooms[$code] ?? null;
             $photos = $media->forRoom($room ?? ['code' => $code]);
+            $photoUrls = array_values(array_map(static fn (array $p): string => (string) $p['url'], $photos['photos']));
             $rooms[] = [
+                'id' => $room !== null ? (int) $room['id'] : null,
                 'name' => $room['name'] ?? $entry['name'],
                 'code' => (string) $code,
                 'floor' => $room['floor'] ?? $entry['floor'],
                 'capacity' => $entry['capacity'] ?? null,
+                'description' => trim((string) ($room['description'] ?? '')),
                 'cover' => $photos['cover'],
+                'photos' => array_slice($photoUrls, 0, 6),
+                'hasPanorama' => $this->panoramaPath((string) $code) !== null,
+                'map_x' => isset($room['map_x']) && $room['map_x'] !== null ? (float) $room['map_x'] : null,
+                'map_y' => isset($room['map_y']) && $room['map_y'] !== null ? (float) $room['map_y'] : null,
                 'registered' => $room !== null,
                 'url' => $room === null ? url_to('spaces.catalog', $code) : url_to('spaces.show', $room['id']),
+                'reserveUrl' => $room === null ? null : url_to('spaces.reserve', $room['id']),
             ];
         }
 
