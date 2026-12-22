@@ -3,7 +3,7 @@
 use CodeIgniter\Router\RouteCollection;
 
 /** @var RouteCollection $routes */
-$routes->get('/', 'Spaces::index');
+$routes->get('/', 'Spaces::home');
 $routes->get('spaces', 'Spaces::index', ['as' => 'spaces']);
 $routes->get('spaces/panorama-credits', 'Spaces::panoramaCredits', ['as' => 'spaces.panorama-credits']);
 $routes->get('spaces/catalog/(:segment)', 'Spaces::catalogRoom/$1', ['as' => 'spaces.catalog']);

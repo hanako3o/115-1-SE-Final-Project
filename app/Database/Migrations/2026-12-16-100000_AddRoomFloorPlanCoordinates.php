@@ -8,6 +8,7 @@ class AddRoomFloorPlanCoordinates extends Migration
 {
     public function up(): void
     {
+        $this->db->resetDataCache(); // fieldExists 會讀快取，同一次執行內先退再建（migrate:refresh）時會判斷錯
         $fields = [];
         if (! $this->db->fieldExists('map_x', 'rooms')) {
             $fields['map_x'] = ['type' => 'DECIMAL', 'constraint' => '5,2', 'null' => true];
@@ -22,6 +23,7 @@ class AddRoomFloorPlanCoordinates extends Migration
 
     public function down(): void
     {
+        $this->db->resetDataCache(); // fieldExists 會讀快取，同一次執行內先退再建（migrate:refresh）時會判斷錯
         $columns = [];
         if ($this->db->fieldExists('map_x', 'rooms')) {
             $columns[] = 'map_x';

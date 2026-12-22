@@ -150,6 +150,143 @@ final class ReservationsTest extends CIUnitTestCase
         $this->get('reservations/admin')->assertRedirectTo(site_url('login'));
     }
 
+    public function testGuestCanSeeRoomUsageWithoutDetails(): void
+    {
+        $this->book($this->other, ['purpose' => '私人用途']);
+
+        $page = $this->get('reservations/calendar?room_id=1');
+        $page->assertOK();
+        $page->assertSee('timeGridWeek');
+        $page->assertSee('需先登入');
+        $page->assertDontSee('我的借用紀錄');
+
+        $query  = ['room_id' => 1, 'start' => $this->date, 'end' => date('Y-m-d', strtotime($this->date . ' +1 day'))];
+        $result = $this->get('reservations/events', $query);
+        $result->assertOK();
+        $json   = $result->getJSON();
+        $events = json_decode($json, true);
+        $this->assertSame('已預約（待審核）', $events[0]['title']);
+        $this->assertStringNotContainsString('私人用途', $json);
+        $this->assertStringNotContainsString('member2', $json);
+
+        // 其他預約功能仍要登入
+        $this->get('reservations/new')->assertRedirectTo(site_url('login'));
+        $this->get('reservations/availability?date=' . $this->date . '&start_period=b&end_period=c')->assertRedirectTo(site_url('login'));
+        $this->get('reservations/events?room_id=1%20OR%201=1&start=2026-01-01&end=2026-01-08')->assertStatus(400);
+    }
+
+    public function testHomepageShowsUsageCalendarFirst(): void
+    {
+        // 首頁預設是教室清單，分頁順序：教室清單 → 借用情況 → 樓層平面圖
+        $home = (string) $this->get('/')->response()->getBody();
+        $this->assertStringContainsString('<title>教室清單', $home);
+        $this->assertStringNotContainsString('class="usage-grid"', $home);
+        $this->assertStringContainsString('aria-current="page">教室清單</a>', $home);
+        $this->assertLessThan(strpos($home, '>借用情況</a>', strpos($home, 'spaces-view-switch')), strpos($home, '>教室清單</a>'), '教室清單是第一個分頁');
+
+        // 借用情況：全部教室一天總覽
+        $usage = (string) $this->get('/?view=usage')->response()->getBody();
+        $this->assertStringContainsString('<title>借用情況', $usage);
+        $this->assertStringContainsString('class="usage-grid"', $usage);
+        $this->assertStringNotContainsString('timeGridWeek', $usage);
+        $this->assertSame(1, substr_count($usage, 'aria-current="page">借用情況'), '分頁標成目前頁面');
+
+        // 帶 room_id 是單間教室整週
+        $page = $this->get('/?room_id=2');
+        $page->assertOK();
+        $page->assertSee('timeGridWeek');
+        $body = (string) $page->response()->getBody();
+        $this->assertStringContainsString('<option value="2" selected>', $body);
+        $this->assertStringContainsString('aria-current="page">單間教室（整週）', $body);
+        $this->get('/?view=usage&room_id=2')->assertSee('timeGridWeek');
+
+        // 教室不存在或亂帶時改顯示第一間，不出錯
+        $this->get('/?room_id=999')->assertOK();
+        $this->get("/?room_id=1'%20OR%201=1--")->assertOK();
+
+        // 教室清單、樓層平面圖、舊的 /?floor= 網址照常
+        foreach (['spaces', 'spaces?floor=2F', '/?floor=2F', '/?view=list'] as $path) {
+            $list = $this->get($path);
+            $list->assertOK();
+            $this->assertStringContainsString('<title>教室清單', (string) $list->response()->getBody(), $path);
+        }
+        foreach (['spaces?view=map', '/?view=map'] as $path) {
+            $this->assertStringContainsString('<title>樓層平面圖', (string) $this->get($path)->response()->getBody(), $path);
+        }
+    }
+
+    public function testUsageOverviewShowsEveryRoomAndPeriodWithoutPrivateDetails(): void
+    {
+        $this->book($this->other, ['purpose' => '私人用途', 'start_period' => 'b', 'end_period' => 'c']);
+        $approved = $this->book($this->member, ['room_id' => 2, 'start_period' => 'f', 'end_period' => 'g']);
+        $this->db->table('reservations')->where('id', $approved)->update(['status' => 'approved']);
+        (new \App\Models\ScheduleModel())->insert([
+            'teacher_id' => (int) $this->admin->id, 'room_id' => 1, 'course_name' => '軟體工程',
+            'schedule_date' => $this->date, 'day_of_week' => (int) date('N', strtotime($this->date)),
+            'start_time' => '13:30:00', 'end_time' => '15:20:00', 'status' => 'approved',
+        ]);
+
+        $page = $this->get('/?date=' . $this->date);
+        $page->assertOK();
+        $body  = (string) $page->response()->getBody();
+        $cells = array_map(static fn ($t) => html_entity_decode($t, ENT_QUOTES | ENT_HTML5), preg_match_all('/<td class="[^"]*" title="([^"]*)"/', $body, $m) ? $m[1] : []);
+        $this->assertCount(2 * count(TimeSlot::PERIODS), $cells, '每間教室每一節一格');
+        $this->assertContains('M101 會議室 第 b 節 09:10–10:00：已有人申請，待審核', $cells);
+        $this->assertContains('M202 研討室 第 f 節 14:30–15:20：已有人借用', $cells);
+        $this->assertContains('M101 會議室 第 e 節 13:30–14:20：上課：軟體工程', $cells);
+        $this->assertContains('M101 會議室 第 a 節 08:10–09:00：可借', $cells);
+
+        // 可借的格子直接帶去預約表單；不顯示用途、借用人
+        $this->assertStringContainsString(esc(site_url('reservations/new') . '?' . http_build_query(['room_id' => 1, 'date' => $this->date, 'start_period' => 'a']), 'attr'), $body);
+        $this->assertStringNotContainsString('私人用途', $body);
+        $this->assertStringNotContainsString('member2', $body);
+
+        // 過去的日子變淡、不能點去預約
+        $past = (string) $this->get('/?date=' . TimeSlot::now()->subDays(1)->toDateString())->response()->getBody();
+        $this->assertStringContainsString('is-past', $past);
+        $this->assertStringNotContainsString(esc(site_url('reservations/new'), 'attr') . '?', $past);
+
+        // 日期亂帶、太遠都回到今天，不出錯
+        $today = TimeSlot::now()->toDateString();
+        foreach (['2026-13-40', "2026-01-01' OR 1=1--", '2099-01-01', '1999-01-01'] as $bad) {
+            $result = $this->get('/?date=' . rawurlencode($bad));
+            $result->assertOK();
+            $this->assertStringContainsString('value="' . $today . '"', (string) $result->response()->getBody(), $bad);
+        }
+    }
+
+    public function testNavigationShowsSharedLinksToEveryone(): void
+    {
+        $teacher = $this->makeUser('teacher9', 'teacher');
+        $cases = [
+            null,
+            $this->member,
+            $teacher,
+            $this->admin,
+        ];
+        // 導覽列以全站共用版為準：每種身分都看到三個模組，權限由各路由的 filter 擋
+        foreach ($cases as $user) {
+            $page = $user === null ? $this->get('spaces') : $this->actingAs($user)->get('spaces');
+            preg_match('#<div class="site-links">(.*?)</div>#s', (string) $page->response()->getBody(), $nav);
+            $who = $user === null ? '訪客' : $user->username;
+            foreach (['空間查詢', '預約借用', '志願排課'] as $label) {
+                $this->assertStringContainsString('>' . $label . '</a>', $nav[1], $who . ' 應看到 ' . $label);
+            }
+        }
+    }
+
+    public function testGuestCalendarLookupIsThrottledByIp(): void
+    {
+        $query = ['room_id' => 1, 'start' => $this->date, 'end' => date('Y-m-d', strtotime($this->date . ' +1 day'))];
+        for ($i = 0; $i < \App\Controllers\Reservations\Calendar::GUEST_EVENTS_PER_MINUTE; $i++) {
+            $this->get('reservations/events', $query)->assertOK();
+        }
+        $this->get('reservations/events', $query)->assertStatus(429);
+
+        // 登入的人不受訪客額度影響
+        $this->actingAs($this->member)->get('reservations/events', $query)->assertOK();
+    }
+
     public function testMemberCreatesPendingReservationWithLog(): void
     {
         $result = $this->actingAs($this->member)->post('reservations', $this->form(['items' => [1 => 1]]));

@@ -516,6 +516,109 @@ final class SchedulingTest extends CIUnitTestCase
         $this->assertSame('approved', $model->find($id)['status']);
     }
 
+    public function testArrayInputIsRejectedWithoutCrashingThePage(): void
+    {
+        $this->actingAs($this->teacherA)->postForm('schedules/create', [
+            'schedule_type' => ['single'],
+            'room_id'       => [1],
+            'course_name'   => ['陣列注入'],
+            'day_of_week'   => [1],
+            'schedule_date' => [$this->date],
+            'start_time'    => ['09:00'],
+            'end_time'      => ['11:00'],
+        ])->assertRedirectTo(url_to('schedules'));
+        $this->assertSame('請選擇現有教室。', session('error'));
+        $this->assertSame(0, (new ScheduleModel())->countAllResults());
+
+        // 下一頁會用 old() 回填被改成陣列的欄位，不可以 500
+        $arrays = ['schedule_type' => ['single'], 'room_id' => [1], 'course_name' => ['x'], 'day_of_week' => [1],
+            'schedule_date' => ['x'], 'start_time' => ['x'], 'end_time' => ['x'], 'teacher_id' => [1]];
+        $this->actingAs($this->teacherA)
+            ->withSession(['_ci_old_input' => ['get' => [], 'post' => $arrays]])
+            ->get('scheduling')->assertOK();
+    }
+
+    public function testScheduleOverlappingAReservationCanStillBeRejected(): void
+    {
+        // 舊資料：先有人借了教室，之後才出現同時段的待審課（例如直接匯入）
+        (new ReservationService())->create((int) $this->member->id, [
+            'room_id'      => 1,
+            'date'         => $this->date,
+            'start_period' => 'f',
+            'end_period'   => 'g',
+            'purpose'      => '社團會議',
+            'items'        => [],
+        ], '127.0.0.1');
+        $model = new ScheduleModel();
+        $id = (int) $model->insert([
+            'teacher_id'    => (int) $this->teacherB->id,
+            'room_id'       => 1,
+            'course_name'   => '撞到借用的課',
+            'schedule_date' => $this->date,
+            'day_of_week'   => (int) date('N', strtotime($this->date)),
+            'start_time'    => '14:30:00',
+            'end_time'      => '16:20:00',
+            'status'        => 'pending',
+        ], true);
+        $form = [
+            'teacher_id'    => $this->teacherB->id,
+            'course_name'   => '撞到借用的課',
+            'room_id'       => 1,
+            'schedule_type' => 'single',
+            'schedule_date' => $this->date,
+            'start_time'    => '14:30',
+            'end_time'      => '16:20',
+        ];
+
+        // 核准會被借用擋下
+        $this->actingAs($this->admin)->postForm('schedules/update/' . $id, $form + ['quick_status' => 'approved']);
+        $this->assertStringContainsString('已有借用紀錄', (string) session('error'));
+        $this->assertSame('pending', $model->find($id)['status']);
+
+        // 退件不檢查借用，可以退掉
+        $this->actingAs($this->admin)->postForm('schedules/update/' . $id, $form + ['quick_status' => 'rejected'])
+            ->assertSessionHas('message', '已退件該筆排課！');
+        $this->assertSame('rejected', $model->find($id)['status']);
+    }
+
+    public function testPastSingleDateIsBlockedButExistingPastScheduleCanBeEdited(): void
+    {
+        $model = new ScheduleModel();
+        $yesterday = TimeSlot::now()->subDays(1)->toDateString();
+
+        $this->actingAs($this->teacherA)->postForm('schedules/create', [
+            'course_name'   => '過去的課',
+            'room_id'       => 1,
+            'schedule_type' => 'single',
+            'schedule_date' => $yesterday,
+            'start_time'    => '09:00',
+            'end_time'      => '11:00',
+        ])->assertRedirectTo(url_to('schedules'));
+        $this->assertSame('排課日期不能早於今天。', session('error'));
+        $this->assertNull($model->where('course_name', '過去的課')->first());
+
+        // 已經存在、還沒核准的過去課程（核准後會鎖定），不改日期只改課名仍可儲存
+        $id = (int) $model->insert([
+            'teacher_id'    => (int) $this->teacherA->id,
+            'room_id'       => 1,
+            'course_name'   => '上週的課',
+            'schedule_date' => $yesterday,
+            'day_of_week'   => (int) date('N', strtotime($yesterday)),
+            'start_time'    => '09:00:00',
+            'end_time'      => '11:00:00',
+            'status'        => 'pending',
+        ], true);
+        $this->actingAs($this->teacherA)->postForm('schedules/update/' . $id, [
+            'course_name'   => '上週的課（補記）',
+            'room_id'       => 1,
+            'schedule_type' => 'single',
+            'schedule_date' => $yesterday,
+            'start_time'    => '09:00',
+            'end_time'      => '11:00',
+        ])->assertSessionHas('message');
+        $this->assertSame('上週的課（補記）', $model->find($id)['course_name']);
+    }
+
     public function testAdminCannotApproveOrDragIntoConflictingApprovedSchedule(): void
     {
         $model = new ScheduleModel();

@@ -3,6 +3,7 @@
 namespace App\Filters;
 
 use CodeIgniter\Filters\FilterInterface;
+use CodeIgniter\HTTP\IncomingRequest;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Config\Services;
@@ -26,7 +27,8 @@ class AuthThrottle implements FilterInterface
             return null;
         }
 
-        $path = trim($request->getUri()->getPath(), '/');
+        // 用相對 baseURL 的路由路徑比對：網址帶 index.php/ 或子資料夾時仍是 login、register
+        $path = trim($request instanceof IncomingRequest ? $request->getPath() : $request->getUri()->getPath(), '/');
         $ip   = $request->getIPAddress();
         $buckets = match ($path) {
             'login'    => [['login-ip-' . $ip, ...self::LOGIN_PER_IP], ['login-email-' . self::emailKey($request->getPost('email')), ...self::LOGIN_PER_EMAIL]],

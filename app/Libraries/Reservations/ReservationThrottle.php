@@ -3,6 +3,7 @@
 namespace App\Libraries\Reservations;
 
 use CodeIgniter\Filters\FilterInterface;
+use CodeIgniter\HTTP\IncomingRequest;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Config\Services;
@@ -30,7 +31,7 @@ class ReservationThrottle implements FilterInterface
             return null;   // 沒登入交給 session filter 擋
         }
 
-        $kind = self::kind(strtoupper($request->getMethod()), '/' . trim($request->getUri()->getPath(), '/'));
+        $kind = self::kind(strtoupper($request->getMethod()), self::routePath($request));
         if ($kind === null) {
             return null;
         }
@@ -56,6 +57,12 @@ class ReservationThrottle implements FilterInterface
     public function after(RequestInterface $request, ResponseInterface $response, $arguments = null)
     {
         return null;
+    }
+
+    /** 相對 baseURL 的路由路徑（不含 index.php/），例如 /reservations */
+    public static function routePath(RequestInterface $request): string
+    {
+        return '/' . trim($request instanceof IncomingRequest ? $request->getPath() : $request->getUri()->getPath(), '/');
     }
 
     /** 哪些請求要計次；一般瀏覽頁面不限制 */
@@ -88,7 +95,7 @@ class ReservationThrottle implements FilterInterface
             'actor_id'   => $userId,
             'message'    => sprintf('%s太頻繁（超過 %d 秒 %d 次），已暫時擋下。', $labels[$kind], $seconds, $capacity),
             'method'     => strtoupper($request->getMethod()),
-            'path'       => '/' . trim($request->getUri()->getPath(), '/'),
+            'path'       => self::routePath($request),
             'ip_address' => $request->getIPAddress(),
         ]);
     }

@@ -2,6 +2,54 @@
 
 三個模組共用 CodeIgniter 4、MySQL 和 Shield 的使用者 ID。相依套件版本由 `composer.lock` 固定。
 
+## 組員與分工
+
+| 姓名 | GitHub | 負責模組 |
+|---|---|---|
+| 陳龍華 | [hanako3o](https://github.com/hanako3o) | 模組一：空間查詢與帳號 |
+| 鄧俞明 | [tenyeeming](https://github.com/tenyeeming) | 模組二：預約借用 |
+| 蘇資晉 | [s113213069-maker](https://github.com/s113213069-maker) | 模組三：志願排課 |
+
+**陳龍華**
+
+- 建立 CodeIgniter 4 專案、共用開發規範與 UI 風格規範
+- 帳號：註冊、登入、管理員審核、角色管理、密碼顯示切換
+- 教室清單、詳細頁、相簿、全景瀏覽、樓層平面圖
+- 管理員的教室管理
+
+**鄧俞明**
+
+- 預約流程：先選時段再選教室、器材借用、時段衝突與庫存檢查
+- 借用管理（核准、退件、領用、歸還）、物品管理、週曆
+- 操作紀錄與異常分級、公開的借用情況總覽
+- 登入與註冊次數限制、安全標頭、依身分顯示的會員首頁
+- 預約與排課共用鎖，避免同時搶到同一時段
+
+**蘇資晉**
+
+- 志願排課的新增、修改、刪除，每週固定與單次日期兩種模式
+- 週日曆檢視、拖曳調整、節次快選、衝堂提示
+- 志願序、備註、管理員審核與退件原因、核准後鎖定、CSV 匯出
+- 平面圖教室標記的位置設定、固定導覽列、回到最上面按鈕
+
+## 直接匯入 SQL 檔（含示範資料）
+
+`docs/sql/se_final_project.sql` 是 MySQL 格式的完整資料庫：全部資料表、18 間教室和示範用的帳號、預約、排課。完成下一節的步驟 1～3 後，用它代替 `php spark db:seed`。檔案會重建同名資料表，請匯入空的資料庫。
+
+```powershell
+mysql -u 你的帳號 -p --default-character-set=utf8mb4 se_final_project -e "source docs/sql/se_final_project.sql"
+php spark migrate --all
+```
+
+示範帳號的密碼都是 `Spaces-Demo-8842`，只供本機示範，正式環境請勿使用。
+
+| 身分 | 電子郵件 |
+|---|---|
+| 管理員 | admin1@example.test |
+| 教師 | teacher1@example.test、teacher2@example.test |
+| 會員 | member1@example.test、member2@example.test |
+| 待審核 | student01@example.test |
+
 ## 從 clone 啟動網站
 
 1. 準備 PHP 8.2 以上（開啟 intl、mbstring、mysqli）、Composer 2 與 MySQL。以下指令使用 PowerShell，在同一個專案目錄執行。
@@ -76,13 +124,13 @@ pwsh -File tests/shared-auth.ps1
 
 ## 模組接入方式
 
-執行 migration 後，使用 `php spark db:seed RoomSeeder` 將管院相簿中的 18 個場地建檔。公開教室清單就是首頁，可用「按樓層選」篩選場地。Seeder 依教室編號跳過既有資料。借用和排課模組使用 `rooms.id` 作為 `room_id`，教室編號顯示使用 `rooms.code`。
+執行 migration 後，使用 `php spark db:seed RoomSeeder` 將管院相簿中的 18 個場地建檔。公開教室清單在 `/spaces`，可用「按樓層選」篩選場地。Seeder 依教室編號跳過既有資料。借用和排課模組使用 `rooms.id` 作為 `room_id`，教室編號顯示使用 `rooms.code`。
 
-首頁可切換至「樓層平面圖」，用下拉選單瀏覽 B1 至 5F。官方 PNG 位於 `public/images/floors/`，房號標記依原圖核對，位置設定存於 `app/Config/FloorPlans.php`。
+首頁 `/` 預設顯示「教室清單」，分頁依序是教室清單、借用情況、樓層平面圖。「借用情況」（`/?view=usage`）不用登入就能看：預設是「全部教室（一天）」總覽，每間教室每一節標成可借、已借、待審或上課，點可借的格子直接帶到預約表單（`/?date=YYYY-MM-DD` 換日期）；切到「單間教室（整週）」（`/?room_id=N`）是單間教室的週曆，和 `/reservations/calendar` 同一份。訪客只看到狀態和課程名稱，看不到借用人與用途。平面圖用下拉選單瀏覽 B1 至 5F。官方 PNG 位於 `public/images/floors/`，房號標記依原圖核對，位置設定存於 `app/Config/FloorPlans.php`。
 
 管理員可從會員頁進入「教室管理」，預覽與更換封面，並新增、替換或移除相簿照片。上傳接受 2 MB 以內的 JPG、PNG、WebP，圖片存在 `writable/uploads/room-photos/`，部署備份時請和資料庫一併保存。系統會拒絕刪除已有借用或排課紀錄的教室，包含歷史紀錄。
 
-首頁右上角可進入「預約借用」、「志願排課」和會員功能。教室詳細頁的「預約這間教室」會預先帶入教室，訪客可以先登入再接續操作。志願排課使用相同的教室清單，借用和排課都會檢查對方已使用的時段。
+首頁右上角的導覽列依身分顯示：訪客看到「借用情況」、申請帳號與登入；會員多了「預約借用」與會員頁；教師與管理員再多「志願排課」。教室詳細頁的「預約這間教室」會預先帶入教室，訪客可以先登入再接續操作。志願排課使用相同的教室清單，借用和排課都會檢查對方已使用的時段。
 
 管院官網的教室封面和相簿照片放在 `public/images/rooms/`，依場地編號分資料夾。`app/Config/room-photos.json` 記錄圖片路徑、尺寸和官網來源。教室詳細頁依 `rooms.code` 顯示對應的相簿。
 
@@ -90,7 +138,7 @@ pwsh -File tests/shared-auth.ps1
 
 示意圖的來源及作者記錄在 `app/Config/PanoramaExamples.php`，公開授權資訊集中於 `/spaces/panorama-credits`。改用教室實拍照時，請移除對應的示意圖設定。
 
-- 首頁 `/` 與既有的 `/spaces` 都可開啟公開教室清單。登入後功能的路由加上 `['filter' => 'session']`，即可在每次請求檢查登入與審核狀態。
+- 首頁 `/` 和 `/spaces` 都是公開教室清單；借用情況是 `/?view=usage`（帶 `room_id` 或 `date` 也會顯示借用情況）。登入後功能的路由加上 `['filter' => 'session']`，即可在每次請求檢查登入與審核狀態。
 - 限定角色的路由同時套用兩個 filter，例如 `['filter' => ['session', 'group:teacher,admin']]`。公開註冊一律建立 `member`，管理員可指派 `member`、`teacher`、`admin`。
 - 審核狀態存於 Shield 的 `users.status`。尚無審核紀錄的既有帳號也需核准。借用（`/reservations`）與排課（`/scheduling`）以 `auth()->id()` 關聯使用者，以 `room_id` 關聯模組一維護的教室。
 - 各組員從更新後的 `main` 開功能分支，透過 PR 整合。各模組維護自己的 migration。

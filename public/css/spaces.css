@@ -99,6 +99,7 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
 }
 
 .site-links a:hover { background: var(--surface); }
+.site-links a[aria-current="page"] { color: var(--navy); background: var(--surface); }
 
 .site-links .site-session { color: #fff; background: var(--navy); }
 .site-links .site-session:hover { background: #244d7c; }
@@ -564,6 +565,8 @@ body:has(.floor-map-dialog[open]) { overflow: hidden; }
 }
 
 .action-button:hover { text-decoration: underline; }
+.action-button.is-secondary { color: var(--navy); background: #fff; border-color: var(--navy); }
+.detail-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
 .action-button:focus-visible { outline: 2px solid var(--navy); outline-offset: 4px; }
 .room-edit { display: inline-flex; align-items: center; min-height: 44px; }
 .room-form { max-width: 33rem; margin-block: 1.25rem 2rem; }

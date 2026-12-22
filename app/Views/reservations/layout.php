@@ -10,8 +10,10 @@ $path    = trim(uri_string(), '/');
 $links   = [
     ['reservations/new', '預約空間', static fn ($p) => $p === 'reservations/new'],
     ['reservations/calendar', '教室週視圖', static fn ($p) => $p === 'reservations/calendar'],
-    ['reservations', '我的借用紀錄', static fn ($p) => $p === 'reservations'],
 ];
+if ($user !== null) {
+    $links[] = ['reservations', '我的借用紀錄', static fn ($p) => $p === 'reservations'];
+}
 $pending = 0;
 if ($isAdmin) {
     $links[] = ['reservations/admin', '借用管理', static fn ($p) => str_starts_with($p, 'reservations/admin') && $p !== 'reservations/admin/logs'];
