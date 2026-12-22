@@ -76,6 +76,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!typeSelect) {
             return;
         }
+        const isLocked = container.dataset.locked === '1';
         const isWeekly = typeSelect.value === 'weekly';
         const weeklyField = container.querySelector('[data-weekly-field]');
         const singleField = container.querySelector('[data-single-field]');
@@ -83,15 +84,15 @@ document.addEventListener('DOMContentLoaded', () => {
         if (weeklyField) {
             weeklyField.hidden = !isWeekly;
             weeklyField.querySelectorAll('select, input').forEach((ctrl) => {
-                ctrl.disabled = !isWeekly;
-                ctrl.required = isWeekly;
+                ctrl.disabled = isLocked || !isWeekly;
+                ctrl.required = !isLocked && isWeekly;
             });
         }
         if (singleField) {
             singleField.hidden = isWeekly;
             singleField.querySelectorAll('select, input').forEach((ctrl) => {
-                ctrl.disabled = isWeekly;
-                ctrl.required = !isWeekly;
+                ctrl.disabled = isLocked || isWeekly;
+                ctrl.required = !isLocked && !isWeekly;
             });
         }
     }
@@ -191,6 +192,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         const prefix = item.hasConflict ? '【衝堂】' : '';
         const modeTag = item.isWeekly ? '[每週] ' : '';
+        const canDrag = isAdmin && item.status !== 'approved';
 
         if (item.isWeekly) {
             return {
@@ -199,6 +201,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 daysOfWeek: [item.fcDayOfWeek],
                 startTime: item.startTime,
                 endTime: item.endTime,
+                editable: canDrag,
+                startEditable: canDrag,
+                durationEditable: canDrag,
                 classNames: classes,
                 extendedProps: { ...item, kind: 'schedule' },
             };
@@ -209,6 +214,9 @@ document.addEventListener('DOMContentLoaded', () => {
             title: `${prefix}${item.courseName}（${item.teacherName} / ${item.roomLabel}）`,
             start: `${item.date}T${item.startTime}`,
             end: `${item.date}T${item.endTime}`,
+            editable: canDrag,
+            startEditable: canDrag,
+            durationEditable: canDrag,
             classNames: classes,
             extendedProps: { ...item, kind: 'schedule' },
         };
@@ -310,6 +318,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const targetRow = document.getElementById(`schedule-row-${props.id}`);
             if (targetRow) {
                 eventDetailJump.dataset.jumpRow = String(props.id);
+                eventDetailJump.textContent = targetRow.dataset.locked === '1' ? '前往檢視此筆' : '前往編輯此筆';
                 eventDetailJump.hidden = false;
             } else {
                 eventDetailJump.hidden = true;

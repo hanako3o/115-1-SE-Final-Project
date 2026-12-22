@@ -522,8 +522,8 @@ $oldNotes = $oldText('notes', '');
                 </h2>
                 <p class="sched-card-subtitle">
                     <?= $isAdmin
-                        ? '待審核課程可直接點「核准」或「退件」快速處理；亦可調整欄位後點選「儲存」。'
-                        : '僅顯示並可調整您本人的排課申請；修改內容後將重新送出審核。' ?>
+                        ? '待審核或已退件課程可直接點選「核准」、「退件」或「儲存指派」；課程一經核准即直接鎖定，不可再修改或拖曳。'
+                        : '僅顯示您本人的排課申請；待審核或已退件課程可自行修改，已核准課程將直接鎖定。' ?>
                 </p>
             </div>
             <div class="sched-card-body">
@@ -551,7 +551,11 @@ $oldNotes = $oldText('notes', '');
                             $rowRejectReason = trim((string) ($row['reject_reason'] ?? ''));
                             $rowConflicts = $conflictReasonsById[$rowId] ?? [];
                             $hasConflict = $rowConflicts !== [];
-                            $rowClass = $hasConflict ? 'is-conflict' : ($rowStatus === 'pending' ? 'is-pending' : '');
+                            $isLocked = ($rowStatus === 'approved');
+                            $rowClass = trim(
+                                ($hasConflict ? 'is-conflict' : ($rowStatus === 'pending' ? 'is-pending' : ''))
+                                . ($isLocked ? ' is-locked' : '')
+                            );
                             $rowSearchText = mb_strtolower(
                                 trim((string) $row['course_name'] . ' ' . ($row['teacher_name'] ?? '') . ' ' . ($roomOptions[$row['room_id']] ?? '') . ' ' . $rowNotes)
                             );
@@ -560,6 +564,7 @@ $oldNotes = $oldText('notes', '');
                                 class="sched-list-item <?= $rowClass ?>"
                                 data-schedule-row
                                 data-schedule-type-scope
+                                data-locked="<?= $isLocked ? '1' : '0' ?>"
                                 data-is-weekly="<?= $rowIsWeekly ? '1' : '0' ?>"
                                 data-has-conflict="<?= $hasConflict ? '1' : '0' ?>"
                                 data-search="<?= esc($rowSearchText, 'attr') ?>"
@@ -579,26 +584,35 @@ $oldNotes = $oldText('notes', '');
                                         <span class="sched-badge <?= $statusMeta[$rowStatus]['class'] ?>">
                                             <?= esc($statusMeta[$rowStatus]['label']) ?>
                                         </span>
+                                        <?php if ($isLocked): ?>
+                                            <span class="sched-badge is-locked">已核准鎖定</span>
+                                        <?php endif ?>
                                         <?php if ($hasConflict): ?>
                                             <span class="sched-badge is-conflict">時間衝堂</span>
                                             <p class="sched-row-note"><?= esc(implode('、', $rowConflicts)) ?></p>
                                         <?php endif ?>
                                     </div>
                                     <div class="sched-row-actions">
-                                        <form id="<?= $editForm ?>" action="<?= esc(site_url('schedules/update/' . $rowId), 'attr') ?>" method="post">
-                                            <?= csrf_field() ?>
-                                            <?php if ($isAdmin && $rowStatus === 'pending'): ?>
-                                                <button type="submit" name="quick_status" value="approved" class="sched-btn sched-btn-primary">核准</button>
-                                                <button type="submit" name="quick_status" value="rejected" class="sched-btn sched-btn-danger">退件</button>
-                                                <button type="submit" class="sched-btn sched-btn-secondary">儲存</button>
-                                            <?php else: ?>
-                                                <button type="submit" class="sched-btn sched-btn-primary">儲存</button>
-                                            <?php endif ?>
-                                        </form>
-                                        <form action="<?= esc(site_url('schedules/delete/' . $rowId), 'attr') ?>" method="post" onsubmit="return confirm('確定要刪除此排課嗎？');">
-                                            <?= csrf_field() ?>
-                                            <button type="submit" class="sched-btn sched-btn-danger">刪除</button>
-                                        </form>
+                                        <?php if ($isLocked): ?>
+                                            <span class="sched-locked-hint">課程已核准並鎖定，不可再修改或儲存</span>
+                                        <?php else: ?>
+                                            <form id="<?= $editForm ?>" action="<?= esc(site_url('schedules/update/' . $rowId), 'attr') ?>" method="post">
+                                                <?= csrf_field() ?>
+                                                <?php if ($isAdmin): ?>
+                                                    <button type="submit" name="quick_status" value="approved" class="sched-btn sched-btn-primary">核准</button>
+                                                    <?php if ($rowStatus !== 'rejected'): ?>
+                                                        <button type="submit" name="quick_status" value="rejected" class="sched-btn sched-btn-danger">退件</button>
+                                                    <?php endif ?>
+                                                    <button type="submit" class="sched-btn sched-btn-secondary">儲存指派</button>
+                                                <?php else: ?>
+                                                    <button type="submit" class="sched-btn sched-btn-primary">儲存</button>
+                                                <?php endif ?>
+                                            </form>
+                                            <form action="<?= esc(site_url('schedules/delete/' . $rowId), 'attr') ?>" method="post" onsubmit="return confirm('確定要刪除此排課嗎？');">
+                                                <?= csrf_field() ?>
+                                                <button type="submit" class="sched-btn sched-btn-danger">刪除</button>
+                                            </form>
+                                        <?php endif ?>
                                     </div>
                                 </div>
                                 <?php if ($rowStatus === 'rejected' && $rowRejectReason !== ''): ?>
@@ -606,28 +620,31 @@ $oldNotes = $oldText('notes', '');
                                         <strong>退件原因：</strong><?= esc($rowRejectReason) ?>
                                     </div>
                                 <?php endif ?>
-                                <div class="sched-row-period-helper" data-row-period-scope>
-                                    <span class="sched-row-period-label">節次快選：</span>
-                                    <select class="sched-select sched-select-compact" data-row-period-from aria-label="快速套用開始節次">
-                                        <option value="">開始節次</option>
-                                        <?php foreach ($periodOptions as $pCode => [$pStart, $pEnd]): ?>
-                                            <option value="<?= esc($pCode, 'attr') ?>"><?= esc($pCode) ?>（<?= esc($pStart) ?>）</option>
-                                        <?php endforeach ?>
-                                    </select>
-                                    <span class="sched-row-period-sep">至</span>
-                                    <select class="sched-select sched-select-compact" data-row-period-to aria-label="快速套用結束節次">
-                                        <option value="">結束節次</option>
-                                        <?php foreach ($periodOptions as $pCode => [$pStart, $pEnd]): ?>
-                                            <option value="<?= esc($pCode, 'attr') ?>"><?= esc($pCode) ?>（<?= esc($pEnd) ?>）</option>
-                                        <?php endforeach ?>
-                                    </select>
-                                    <button type="button" class="sched-btn sched-btn-secondary sched-btn-compact" data-row-period-apply>套用</button>
-                                </div>
+                                <?php if (! $isLocked): ?>
+                                    <div class="sched-row-period-helper" data-row-period-scope>
+                                        <span class="sched-row-period-label">節次快選：</span>
+                                        <select class="sched-select sched-select-compact" data-row-period-from aria-label="快速套用開始節次">
+                                            <option value="">開始節次</option>
+                                            <?php foreach ($periodOptions as $pCode => [$pStart, $pEnd]): ?>
+                                                <option value="<?= esc($pCode, 'attr') ?>"><?= esc($pCode) ?>（<?= esc($pStart) ?>）</option>
+                                            <?php endforeach ?>
+                                        </select>
+                                        <span class="sched-row-period-sep">至</span>
+                                        <select class="sched-select sched-select-compact" data-row-period-to aria-label="快速套用結束節次">
+                                            <option value="">結束節次</option>
+                                            <?php foreach ($periodOptions as $pCode => [$pStart, $pEnd]): ?>
+                                                <option value="<?= esc($pCode, 'attr') ?>"><?= esc($pCode) ?>（<?= esc($pEnd) ?>）</option>
+                                            <?php endforeach ?>
+                                        </select>
+                                        <button type="button" class="sched-btn sched-btn-secondary sched-btn-compact" data-row-period-apply>套用</button>
+                                    </div>
+                                <?php endif ?>
                                 <div class="sched-item-fields">
+                                    <?php $lockAttr = $isLocked ? 'disabled' : ''; ?>
                                     <?php if ($isAdmin): ?>
                                         <div class="sched-item-field">
                                             <label for="row-teacher-<?= $rowId ?>">授課老師</label>
-                                            <select id="row-teacher-<?= $rowId ?>" name="teacher_id" form="<?= $editForm ?>" class="sched-select">
+                                            <select id="row-teacher-<?= $rowId ?>" name="teacher_id" form="<?= $editForm ?>" class="sched-select" <?= $lockAttr ?>>
                                                 <?php foreach ($users as $u): ?>
                                                     <option value="<?= esc($u['id'], 'attr') ?>" <?= (int) $u['id'] === (int) $row['teacher_id'] ? 'selected' : '' ?>>
                                                         <?= esc($u['username']) ?>
@@ -638,11 +655,11 @@ $oldNotes = $oldText('notes', '');
                                     <?php endif ?>
                                     <div class="sched-item-field">
                                         <label for="row-course-<?= $rowId ?>">課程名稱</label>
-                                        <input id="row-course-<?= $rowId ?>" type="text" name="course_name" form="<?= $editForm ?>" value="<?= esc($row['course_name'], 'attr') ?>" class="sched-input" maxlength="100" required>
+                                        <input id="row-course-<?= $rowId ?>" type="text" name="course_name" form="<?= $editForm ?>" value="<?= esc($row['course_name'], 'attr') ?>" class="sched-input" maxlength="100" required <?= $lockAttr ?>>
                                     </div>
                                     <div class="sched-item-field">
                                         <label for="row-room-<?= $rowId ?>">教室</label>
-                                        <select id="row-room-<?= $rowId ?>" name="room_id" form="<?= $editForm ?>" class="sched-select" required>
+                                        <select id="row-room-<?= $rowId ?>" name="room_id" form="<?= $editForm ?>" class="sched-select" required <?= $lockAttr ?>>
                                             <?php if (! isset($roomOptions[$row['room_id']])): ?>
                                                 <option value="">請選擇教室</option>
                                             <?php endif ?>
@@ -653,7 +670,7 @@ $oldNotes = $oldText('notes', '');
                                     </div>
                                     <div class="sched-item-field">
                                         <label for="row-rank-<?= $rowId ?>">志願順位</label>
-                                        <select id="row-rank-<?= $rowId ?>" name="preference_rank" form="<?= $editForm ?>" class="sched-select">
+                                        <select id="row-rank-<?= $rowId ?>" name="preference_rank" form="<?= $editForm ?>" class="sched-select" <?= $lockAttr ?>>
                                             <?php foreach ($preferenceLabels as $rankVal => $rankLabel): ?>
                                                 <option value="<?= (int) $rankVal ?>" <?= $rowRank === (int) $rankVal ? 'selected' : '' ?>><?= esc($rankLabel) ?></option>
                                             <?php endforeach ?>
@@ -661,14 +678,14 @@ $oldNotes = $oldText('notes', '');
                                     </div>
                                     <div class="sched-item-field">
                                         <label for="row-type-<?= $rowId ?>">排課方式</label>
-                                        <select id="row-type-<?= $rowId ?>" name="schedule_type" form="<?= $editForm ?>" class="sched-select" data-schedule-type-select>
+                                        <select id="row-type-<?= $rowId ?>" name="schedule_type" form="<?= $editForm ?>" class="sched-select" data-schedule-type-select <?= $lockAttr ?>>
                                             <option value="weekly" <?= $rowIsWeekly ? 'selected' : '' ?>>每週固定</option>
                                             <option value="single" <?= ! $rowIsWeekly ? 'selected' : '' ?>>單次日期</option>
                                         </select>
                                     </div>
                                     <div class="sched-item-field" data-weekly-field <?= ! $rowIsWeekly ? 'hidden' : '' ?>>
                                         <label for="row-dow-<?= $rowId ?>">上課星期</label>
-                                        <select id="row-dow-<?= $rowId ?>" name="day_of_week" form="<?= $editForm ?>" class="sched-select" <?= ! $rowIsWeekly ? 'disabled' : 'required' ?>>
+                                        <select id="row-dow-<?= $rowId ?>" name="day_of_week" form="<?= $editForm ?>" class="sched-select" <?= ($isLocked || ! $rowIsWeekly) ? 'disabled' : 'required' ?>>
                                             <?php foreach ($weekdayLabels as $dow => $wLabel): ?>
                                                 <option value="<?= (int) $dow ?>" <?= $rowDay === (int) $dow ? 'selected' : '' ?>>每<?= esc($wLabel) ?></option>
                                             <?php endforeach ?>
@@ -676,33 +693,23 @@ $oldNotes = $oldText('notes', '');
                                     </div>
                                     <div class="sched-item-field" data-single-field <?= $rowIsWeekly ? 'hidden' : '' ?>>
                                         <label for="row-date-<?= $rowId ?>">日期</label>
-                                        <input id="row-date-<?= $rowId ?>" type="date" name="schedule_date" form="<?= $editForm ?>" value="<?= esc((string) ($row['schedule_date'] ?? ''), 'attr') ?>" class="sched-input" <?= $rowIsWeekly ? 'disabled' : 'required' ?>>
+                                        <input id="row-date-<?= $rowId ?>" type="date" name="schedule_date" form="<?= $editForm ?>" value="<?= esc((string) ($row['schedule_date'] ?? ''), 'attr') ?>" class="sched-input" <?= ($isLocked || $rowIsWeekly) ? 'disabled' : 'required' ?>>
                                     </div>
                                     <div class="sched-item-field">
                                         <label for="row-start-<?= $rowId ?>">開始時間</label>
-                                        <input id="row-start-<?= $rowId ?>" type="time" name="start_time" form="<?= $editForm ?>" value="<?= esc($row['start_time'], 'attr') ?>" min="08:00" max="22:20" class="sched-input" required>
+                                        <input id="row-start-<?= $rowId ?>" type="time" name="start_time" form="<?= $editForm ?>" value="<?= esc($row['start_time'], 'attr') ?>" min="08:00" max="22:20" class="sched-input" required <?= $lockAttr ?>>
                                     </div>
                                     <div class="sched-item-field">
                                         <label for="row-end-<?= $rowId ?>">結束時間</label>
-                                        <input id="row-end-<?= $rowId ?>" type="time" name="end_time" form="<?= $editForm ?>" value="<?= esc($row['end_time'], 'attr') ?>" min="08:00" max="22:20" class="sched-input" required>
+                                        <input id="row-end-<?= $rowId ?>" type="time" name="end_time" form="<?= $editForm ?>" value="<?= esc($row['end_time'], 'attr') ?>" min="08:00" max="22:20" class="sched-input" required <?= $lockAttr ?>>
                                     </div>
-                                    <?php if ($isAdmin): ?>
-                                        <div class="sched-item-field">
-                                            <label for="row-status-<?= $rowId ?>">審核狀態</label>
-                                            <select id="row-status-<?= $rowId ?>" name="status" form="<?= $editForm ?>" class="sched-select">
-                                                <option value="pending" <?= $rowStatus === 'pending' ? 'selected' : '' ?>>待審核</option>
-                                                <option value="approved" <?= $rowStatus === 'approved' ? 'selected' : '' ?>>已核准</option>
-                                                <option value="rejected" <?= $rowStatus === 'rejected' ? 'selected' : '' ?>>已退件</option>
-                                            </select>
-                                        </div>
-                                    <?php endif ?>
                                     <div class="sched-item-field sched-field-wide">
                                         <label for="row-notes-<?= $rowId ?>">排課備註</label>
-                                        <input id="row-notes-<?= $rowId ?>" type="text" name="notes" form="<?= $editForm ?>" value="<?= esc($rowNotes, 'attr') ?>" class="sched-input" placeholder="修課人數、設備需求等" maxlength="255">
+                                        <input id="row-notes-<?= $rowId ?>" type="text" name="notes" form="<?= $editForm ?>" value="<?= esc($rowNotes, 'attr') ?>" class="sched-input" placeholder="修課人數、設備需求等" maxlength="255" <?= $lockAttr ?>>
                                     </div>
-                                    <?php if ($isAdmin): ?>
+                                    <?php if ($isAdmin && ! $isLocked): ?>
                                         <div class="sched-item-field sched-field-wide">
-                                            <label for="row-reject-reason-<?= $rowId ?>">退件原因（退件時可填）</label>
+                                            <label for="row-reject-reason-<?= $rowId ?>">退件原因（按退件時可填）</label>
                                             <input id="row-reject-reason-<?= $rowId ?>" type="text" name="reject_reason" form="<?= $editForm ?>" value="<?= esc($rowRejectReason, 'attr') ?>" class="sched-input" placeholder="若退件可說明原因，例如：與既有課程衝堂或教室人數不足" maxlength="255">
                                         </div>
                                     <?php endif ?>

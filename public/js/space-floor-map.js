@@ -152,4 +152,151 @@ if (viewport && zoomControls) {
             closeMap();
         });
     }
+
+    // 平面圖右側即時教室詳細預覽面板（左圖右文對照，並提供一鍵放大詳細頁）
+    const roomsDataEl = document.getElementById('floor-map-rooms');
+    const detailDrawer = document.querySelector('[data-floor-detail]');
+    if (roomsDataEl && detailDrawer) {
+        let roomsMap = {};
+        try {
+            roomsMap = JSON.parse(roomsDataEl.textContent || '{}');
+        } catch {
+            roomsMap = {};
+        }
+
+        const emptyBox = detailDrawer.querySelector('[data-floor-detail-empty]');
+        const bodyBox = detailDrawer.querySelector('[data-floor-detail-body]');
+        const codeEl = detailDrawer.querySelector('[data-detail-code]');
+        const nameEl = detailDrawer.querySelector('[data-detail-name]');
+        const expandBtn = detailDrawer.querySelector('[data-detail-expand]');
+        const fullBtn = detailDrawer.querySelector('[data-detail-full]');
+        const reserveBtn = detailDrawer.querySelector('[data-detail-reserve]');
+        const coverWrap = detailDrawer.querySelector('[data-detail-cover-wrap]');
+        const coverImg = detailDrawer.querySelector('[data-detail-cover]');
+        const floorEl = detailDrawer.querySelector('[data-detail-floor]');
+        const capRow = detailDrawer.querySelector('[data-detail-cap-row]');
+        const capEl = detailDrawer.querySelector('[data-detail-capacity]');
+        const panoRow = detailDrawer.querySelector('[data-detail-pano-row]');
+        const descEl = detailDrawer.querySelector('[data-detail-desc]');
+        const thumbsEl = detailDrawer.querySelector('[data-detail-thumbs]');
+
+        const selectTriggers = Array.from(document.querySelectorAll('[data-room-select]'));
+
+        function selectRoom(code) {
+            const room = roomsMap[code];
+            if (!room) return;
+
+            selectTriggers.forEach(el => {
+                const active = el.dataset.roomSelect === code;
+                el.classList.toggle('is-selected', active);
+                el.setAttribute('aria-current', active ? 'true' : 'false');
+            });
+
+            if (emptyBox) emptyBox.hidden = true;
+            if (bodyBox) bodyBox.hidden = false;
+
+            if (codeEl) codeEl.textContent = room.code;
+            if (nameEl) nameEl.textContent = room.name;
+            if (expandBtn) expandBtn.href = room.url;
+            if (fullBtn) fullBtn.href = room.url;
+
+            if (reserveBtn) {
+                if (room.reserveUrl) {
+                    reserveBtn.href = room.reserveUrl;
+                    reserveBtn.hidden = false;
+                } else {
+                    reserveBtn.hidden = true;
+                }
+            }
+
+            if (coverWrap && coverImg) {
+                if (room.cover) {
+                    coverImg.src = room.cover;
+                    coverImg.alt = `${room.name} 封面照片`;
+                    coverWrap.hidden = false;
+                } else {
+                    coverWrap.hidden = true;
+                }
+            }
+
+            if (floorEl) floorEl.textContent = room.floor;
+            if (capRow && capEl) {
+                if (room.capacity !== null && room.capacity !== undefined) {
+                    capEl.textContent = `${room.capacity} 人`;
+                    capRow.hidden = false;
+                } else {
+                    capRow.hidden = true;
+                }
+            }
+            if (panoRow) panoRow.hidden = !room.hasPanorama;
+
+            if (descEl) {
+                if (room.description) {
+                    descEl.textContent = room.description;
+                    descEl.hidden = false;
+                } else {
+                    descEl.hidden = true;
+                }
+            }
+
+            if (thumbsEl) {
+                thumbsEl.innerHTML = '';
+                const photos = Array.isArray(room.photos) ? room.photos.slice(0, 4) : [];
+                if (photos.length > 0) {
+                    photos.forEach((photoUrl, idx) => {
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'floor-detail-thumb';
+                        btn.setAttribute('aria-label', `預覽第 ${idx + 1} 張照片`);
+                        const img = document.createElement('img');
+                        img.src = photoUrl;
+                        img.alt = `${room.name} 照片 ${idx + 1}`;
+                        btn.appendChild(img);
+                        btn.addEventListener('click', () => {
+                            if (coverImg && coverWrap) {
+                                coverImg.src = photoUrl;
+                                coverWrap.hidden = false;
+                            }
+                        });
+                        thumbsEl.appendChild(btn);
+                    });
+                    thumbsEl.hidden = false;
+                } else {
+                    thumbsEl.hidden = true;
+                }
+            }
+
+            // 若在大圖檢視模式點選教室，自動關閉大圖並顯示右側詳細面板
+            if (mapDialog && mapDialog.open) {
+                mapDialog.close();
+                const dock = document.querySelector('[data-floor-map-dock]');
+                const panel = mapDialog.querySelector('.floor-map-panel');
+                const expand = zoomControls.querySelector('[data-floor-expand]');
+                const close = zoomControls.querySelector('[data-floor-close]');
+                if (dock && panel) {
+                    dock.append(panel);
+                    dock.style.removeProperty('min-height');
+                }
+                if (expand) expand.hidden = false;
+                if (close) close.hidden = true;
+            }
+        }
+
+        selectTriggers.forEach(trigger => {
+            trigger.addEventListener('click', event => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+                    return;
+                }
+                if (dragged) return;
+                event.preventDefault();
+                selectRoom(trigger.dataset.roomSelect);
+            });
+        });
+
+        // 網址帶 ?room=CODE 時自動選中
+        const initialCode = new URLSearchParams(window.location.search).get('room');
+        if (initialCode && roomsMap[initialCode]) {
+            selectRoom(initialCode);
+        }
+    }
 }

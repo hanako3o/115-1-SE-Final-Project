@@ -189,7 +189,7 @@ final class ReservationsTest extends CIUnitTestCase
         $this->assertStringContainsString('<title>借用情況', $usage);
         $this->assertStringContainsString('class="usage-grid"', $usage);
         $this->assertStringNotContainsString('timeGridWeek', $usage);
-        $this->assertSame(2, substr_count($usage, 'aria-current="page">借用情況'), '導覽列與分頁都標成目前頁面');
+        $this->assertSame(1, substr_count($usage, 'aria-current="page">借用情況'), '分頁標成目前頁面');
 
         // 帶 room_id 是單間教室整週
         $page = $this->get('/?room_id=2');
@@ -255,25 +255,22 @@ final class ReservationsTest extends CIUnitTestCase
         }
     }
 
-    public function testNavigationShowsOnlyLinksTheVisitorCanUse(): void
+    public function testNavigationShowsSharedLinksToEveryone(): void
     {
         $teacher = $this->makeUser('teacher9', 'teacher');
         $cases = [
-            [null, [], ['預約借用', '志願排課']],
-            [$this->member, ['預約借用'], ['志願排課']],
-            [$teacher, ['預約借用', '志願排課'], []],
-            [$this->admin, ['預約借用', '志願排課'], []],
+            null,
+            $this->member,
+            $teacher,
+            $this->admin,
         ];
-        foreach ($cases as [$user, $shown, $hidden]) {
+        // 導覽列以全站共用版為準：每種身分都看到三個模組，權限由各路由的 filter 擋
+        foreach ($cases as $user) {
             $page = $user === null ? $this->get('spaces') : $this->actingAs($user)->get('spaces');
             preg_match('#<div class="site-links">(.*?)</div>#s', (string) $page->response()->getBody(), $nav);
             $who = $user === null ? '訪客' : $user->username;
-            $this->assertStringContainsString('借用情況', $nav[1], $who);
-            foreach ($shown as $label) {
+            foreach (['空間查詢', '預約借用', '志願排課'] as $label) {
                 $this->assertStringContainsString('>' . $label . '</a>', $nav[1], $who . ' 應看到 ' . $label);
-            }
-            foreach ($hidden as $label) {
-                $this->assertStringNotContainsString('>' . $label . '</a>', $nav[1], $who . ' 不應看到 ' . $label);
             }
         }
     }

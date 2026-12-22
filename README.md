@@ -2,6 +2,54 @@
 
 三個模組共用 CodeIgniter 4、MySQL 和 Shield 的使用者 ID。相依套件版本由 `composer.lock` 固定。
 
+## 組員與分工
+
+| 姓名 | GitHub | 負責模組 |
+|---|---|---|
+| 陳龍華 | [hanako3o](https://github.com/hanako3o) | 模組一：空間查詢與帳號 |
+| 鄧俞明 | [tenyeeming](https://github.com/tenyeeming) | 模組二：預約借用 |
+| 蘇資晉 | [s113213069-maker](https://github.com/s113213069-maker) | 模組三：志願排課 |
+
+**陳龍華**
+
+- 建立 CodeIgniter 4 專案、共用開發規範與 UI 風格規範
+- 帳號：註冊、登入、管理員審核、角色管理、密碼顯示切換
+- 教室清單、詳細頁、相簿、全景瀏覽、樓層平面圖
+- 管理員的教室管理
+
+**鄧俞明**
+
+- 預約流程：先選時段再選教室、器材借用、時段衝突與庫存檢查
+- 借用管理（核准、退件、領用、歸還）、物品管理、週曆
+- 操作紀錄與異常分級、公開的借用情況總覽
+- 登入與註冊次數限制、安全標頭、依身分顯示的會員首頁
+- 預約與排課共用鎖，避免同時搶到同一時段
+
+**蘇資晉**
+
+- 志願排課的新增、修改、刪除，每週固定與單次日期兩種模式
+- 週日曆檢視、拖曳調整、節次快選、衝堂提示
+- 志願序、備註、管理員審核與退件原因、核准後鎖定、CSV 匯出
+- 平面圖教室標記的位置設定、固定導覽列、回到最上面按鈕
+
+## 直接匯入 SQL 檔（含示範資料）
+
+`docs/sql/se_final_project.sql` 是 MySQL 格式的完整資料庫：全部資料表、18 間教室和示範用的帳號、預約、排課。完成下一節的步驟 1～3 後，用它代替 `php spark db:seed`。檔案會重建同名資料表，請匯入空的資料庫。
+
+```powershell
+mysql -u 你的帳號 -p --default-character-set=utf8mb4 se_final_project -e "source docs/sql/se_final_project.sql"
+php spark migrate --all
+```
+
+示範帳號的密碼都是 `Spaces-Demo-8842`，只供本機示範，正式環境請勿使用。
+
+| 身分 | 電子郵件 |
+|---|---|
+| 管理員 | admin1@example.test |
+| 教師 | teacher1@example.test、teacher2@example.test |
+| 會員 | member1@example.test、member2@example.test |
+| 待審核 | student01@example.test |
+
 ## 從 clone 啟動網站
 
 1. 準備 PHP 8.2 以上（開啟 intl、mbstring、mysqli）、Composer 2 與 MySQL。以下指令使用 PowerShell，在同一個專案目錄執行。

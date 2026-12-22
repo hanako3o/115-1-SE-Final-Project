@@ -196,6 +196,14 @@ class SchedulesController extends BaseController
             return redirect()->route('schedules')->with('error', '無權限修改此課程！');
         }
 
+        if (($schedule['status'] ?? '') === 'approved') {
+            $lockedMsg = $isAdmin
+                ? '此排課已核准並鎖定，無法再儲存或修改。'
+                : '此排課已通過管理員審核並鎖定，無法自行修改；如需異動請聯繫管理員。';
+
+            return redirect()->route('schedules')->with('error', $lockedMsg);
+        }
+
         $fields = $this->request->getPost([
             'room_id',
             'course_name',
@@ -306,8 +314,17 @@ class SchedulesController extends BaseController
         }
 
         $schedule = $this->scheduleModel->find($id);
-        if (! $schedule || ($schedule['teacher_id'] != auth()->id() && ! auth()->user()->inGroup('admin'))) {
+        $isAdmin = auth()->user()->inGroup('admin');
+        if (! $schedule || ($schedule['teacher_id'] != auth()->id() && ! $isAdmin)) {
             return redirect()->route('schedules')->with('error', '無權限刪除此課程！');
+        }
+
+        if (($schedule['status'] ?? '') === 'approved') {
+            $lockedMsg = $isAdmin
+                ? '此排課已核准並鎖定，無法刪除。'
+                : '此排課已通過管理員審核並鎖定，無法自行刪除；如需異動請聯繫管理員。';
+
+            return redirect()->route('schedules')->with('error', $lockedMsg);
         }
 
         $this->scheduleModel->delete($id);
@@ -327,6 +344,9 @@ class SchedulesController extends BaseController
         $schedule = $id === 0 ? null : $this->scheduleModel->find($id);
         if ($schedule === null) {
             return $this->response->setStatusCode(404)->setJSON(['status' => 'error', 'message' => '找不到課程。', 'csrf_hash' => csrf_hash()]);
+        }
+        if (($schedule['status'] ?? '') === 'approved') {
+            return $this->response->setStatusCode(422)->setJSON(['status' => 'error', 'message' => '已核准的課程已鎖定，無法拖曳修改。', 'csrf_hash' => csrf_hash()]);
         }
 
         $isWeekly = empty($schedule['schedule_date']);
